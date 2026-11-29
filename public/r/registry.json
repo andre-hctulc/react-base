@@ -1126,6 +1126,21 @@
       "type": "registry:ui"
     },
     {
+      "name": "with-tooltip",
+      "title": "WithTooltip",
+      "description": "Wraps polymorphic children with a hover tooltip.",
+      "registryDependencies": [
+        "tooltip"
+      ],
+      "files": [
+        {
+          "path": "src/components/with-tooltip.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "type": "registry:ui"
+    },
+    {
       "name": "select-factory",
       "title": "SelectFactory",
       "description": "Select factory component.",

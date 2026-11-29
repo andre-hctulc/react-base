@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "with-tooltip",
+  "title": "WithTooltip",
+  "description": "Wraps polymorphic children with a hover tooltip.",
+  "registryDependencies": [
+    "tooltip"
+  ],
+  "files": [
+    {
+      "path": "src/components/with-tooltip.tsx",
+      "content": "import type { ComponentProps, FC, ReactNode } from \"react\";\nimport { Tooltip, TooltipContent, TooltipTrigger } from \"@/components/ui/tooltip.js\";\n\ninterface WithTooltipProps extends Omit<ComponentProps<typeof Tooltip>, \"children\"> {\n    tooltip: ReactNode;\n    children: Exclude<ComponentProps<typeof TooltipTrigger>[\"render\"], undefined>;\n    delay?: number;\n    closeDelay?: number;\n    disabled?: boolean;\n}\n\nexport const WithTooltip: FC<WithTooltipProps> = ({\n    tooltip,\n    children,\n    delay,\n    closeDelay,\n    disabled,\n    ...tooltipProps\n}) => {\n    return (\n        <Tooltip {...tooltipProps}>\n            <TooltipTrigger delay={delay} closeDelay={closeDelay} disabled={disabled} render={children} />\n            <TooltipContent>{tooltip}</TooltipContent>\n        </Tooltip>\n    );\n};\n",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}
