@@ -10,7 +10,7 @@
   "files": [
     {
       "path": "src/components/empty-spinner.tsx",
-      "content": "import type { ComponentProps, FC } from \"react\";\nimport { Empty } from \"@/components/ui/empty.js\";\nimport { Spinner } from \"@/components/ui/spinner.js\";\nimport { cn } from \"@/lib/utils\";\n\ninterface EmptyTextProps extends Omit<ComponentProps<typeof Empty>, \"title\"> {\n    spinnerProps?: ComponentProps<typeof Spinner>;\n}\n\nexport const EmptySpinner: FC<EmptyTextProps> = ({ children, spinnerProps, ...props }) => {\n    return (\n        <Empty {...props}>\n            <Spinner {...spinnerProps} className={cn(\"size-6\", spinnerProps?.className)} />\n            {children}\n        </Empty>\n    );\n};\n",
+      "content": "import type { ComponentProps, FC } from \"react\";\nimport { Empty } from \"@/components/ui/empty.js\";\nimport { Spinner } from \"@/components/ui/spinner.js\";\nimport { cn } from \"@/lib/utils\";\n\ninterface EmptySpinnerProps extends Omit<ComponentProps<typeof Empty>, \"title\"> {\n    spinnerProps?: ComponentProps<typeof Spinner>;\n    spinnerClassName?: string;\n}\n\nexport const EmptySpinner: FC<EmptySpinnerProps> = ({\n    children,\n    spinnerProps,\n    spinnerClassName,\n    ...props\n}) => {\n    return (\n        <Empty {...props}>\n            <Spinner {...spinnerProps} className={cn(\"size-6\", spinnerClassName, spinnerProps?.className)} />\n            {children}\n        </Empty>\n    );\n};\n",
       "type": "registry:ui"
     }
   ],

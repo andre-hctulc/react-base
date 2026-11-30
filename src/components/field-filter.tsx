@@ -5,17 +5,18 @@ import {
     Field,
     FieldContent,
     FieldDescription,
+    FieldError,
     FieldGroup,
     FieldLabel,
     FieldLegend,
     FieldSet,
 } from "@/components/ui/field.js";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
-import { useId, useRef, type ChangeEvent, type ComponentProps, type FC, type SubmitEvent } from "react";
+import { useEffect, useId, useState, type ChangeEvent, type ComponentProps, type FC, type SubmitEvent } from "react";
 import { Input } from "@/components/ui/input.js";
 import { Textarea } from "@/components/ui/textarea.js";
 
-interface FieldFilterFormData {
+export interface FieldFilterFormData {
     equals?: string;
     gt?: string;
     lt?: string;
@@ -42,6 +43,15 @@ export type FieldFilterValueType =
     | "boolean-list"
     | "object-list"
     | "array";
+
+export function compileFieldFilterRegex(value: string): RegExp | SyntaxError {
+    try {
+        return new RegExp(value, "i");
+    } catch (error) {
+        if (error instanceof SyntaxError) return error;
+        throw error;
+    }
+}
 
 function normalizeType(type: FieldFilterValueType, value: unknown): FieldFilterValueType {
     if (type !== "infer") {
@@ -97,8 +107,11 @@ function getInputComponent(
         }
         return [Input, "text"];
     }
-    if (t === "int" || t === "float" || t === "date" || t === "boolean") {
+    if (t === "int" || t === "float") {
         return [Input, "number"];
+    }
+    if (t === "date") {
+        return [Input, "date"];
     }
     return [Input, "text"];
 }
@@ -134,7 +147,9 @@ interface FieldFilterProps extends ComponentProps<typeof Popover> {
     showTypeSelector?: boolean;
     onFilterChange?: (fieldFilter: FieldFilterFormData) => void;
     onTypeChange?: (nextType: string) => void;
-    onValueChange?: (nextValue: string) => void;
+    onValueChange?: (nextValue: string, field: keyof FieldFilterFormData) => void;
+    /** When set, display value in the selected condition and keep the inputs controlled. */
+    filterField?: keyof FieldFilterFormData;
     /** Render text areas instead of input */
     long?: boolean;
     className?: string;
@@ -149,20 +164,28 @@ export const FieldFilter: FC<FieldFilterProps> = ({
     onFilterChange,
     onTypeChange,
     onValueChange,
+    filterField,
     className,
     long,
     ...props
 }) => {
     const formId = useId();
-    const formRef = useRef<HTMLFormElement>(null);
+    const [regexDraft, setRegexDraft] = useState<string | null>(null);
     const t = normalizeType(type, value);
     const [Inp, inputType] = getInputComponent(t, long);
     const inpProps = { ...(inputType ? { type: inputType } : {}) };
 
     const inputPlaceholder = placeholder ?? (showTypeSelector ? "Value" : "Filter");
+    const regexValue = regexDraft ?? (filterField === "regex" ? String(value ?? "") : "");
+    const regexError = Boolean(regexValue) && compileFieldFilterRegex(regexValue) instanceof SyntaxError;
+
+    useEffect(() => {
+        setRegexDraft(null);
+    }, [value, filterField]);
 
     function handleSubmit(ev: SubmitEvent<HTMLFormElement>) {
         ev.preventDefault();
+        if (regexError) return;
 
         const data = new FormData(ev.currentTarget);
         const filterData: FieldFilterFormData = {};
@@ -173,12 +196,6 @@ export const FieldFilter: FC<FieldFilterProps> = ({
         onFilterChange?.(filterData);
     }
 
-    function handleOpenChange(open: boolean) {
-        if (open) {
-            formRef.current?.submit();
-        }
-    }
-
     const renderFieldCondition = (
         fieldName: keyof FieldFilterFormData,
         label: string,
@@ -187,6 +204,9 @@ export const FieldFilter: FC<FieldFilterProps> = ({
         if (!shouldRender(t, conditions)) {
             return null;
         }
+
+        const isRegex = fieldName === "regex";
+        const isInvalid = isRegex && Boolean(regexError);
 
         return (
             <Field key={fieldName} orientation="horizontal">
@@ -199,23 +219,41 @@ export const FieldFilter: FC<FieldFilterProps> = ({
                         name={String(fieldName)}
                         placeholder={inputPlaceholder}
                         className="w-full"
-                        onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-                            onValueChange?.(event.target.value)
-                        }
+                        {...(filterField
+                            ? {
+                                  value: isRegex && regexDraft !== null
+                                      ? regexDraft
+                                      : fieldName === filterField ? String(value ?? "") : "",
+                              }
+                            : {})}
+                        aria-invalid={isInvalid || undefined}
+                        aria-describedby={isInvalid ? `${formId}-regex-error` : undefined}
+                        onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                            const nextValue = event.target.value;
+                            if (isRegex && nextValue && compileFieldFilterRegex(nextValue) instanceof SyntaxError) {
+                                setRegexDraft(nextValue);
+                                return;
+                            }
+                            setRegexDraft(null);
+                            onValueChange?.(nextValue, fieldName);
+                        }}
                         {...inpProps}
                     />
+                    {isInvalid && (
+                        <FieldError id={`${formId}-regex-error`}>Enter a valid regular expression.</FieldError>
+                    )}
                 </FieldContent>
             </Field>
         );
     };
 
     return (
-        <Popover onOpenChange={handleOpenChange} {...props}>
+        <Popover {...props}>
             <PopoverTrigger render={<Button type="button" variant="outline" size="sm" />}>
                 {label}
             </PopoverTrigger>
             <PopoverContent className="w-105 p-4" align="center" sideOffset={8}>
-                <form onSubmit={handleSubmit} ref={formRef}>
+                <form onSubmit={handleSubmit}>
                     <FieldSet>
                         <FieldLegend>{label ?? "Filter"}</FieldLegend>
                         <FieldDescription>Set the matching rule and value for this column.</FieldDescription>
