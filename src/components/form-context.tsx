@@ -1,6 +1,6 @@
 "use client";
 
-import { createFieldSetUtil, type FieldSetParams } from "@dre44/form-data-parser";
+import { createFieldUtilSet, type FieldSetParams } from "@dre44/form-data-parser";
 import {
     cloneElement,
     createContext,
@@ -12,7 +12,7 @@ import {
 } from "react";
 import { FieldTemplate, type FieldParams } from "./field-template.js";
 
-type FormUtil = ReturnType<typeof createFieldSetUtil>;
+type FormUtil = ReturnType<typeof createFieldUtilSet>;
 
 export type FormOptions = Omit<FieldSetParams, "fieldName" | "formValues" | "defaultFormValues"> & {
     plain?: boolean;
@@ -51,7 +51,7 @@ export function FormContextProvider<V extends object = Record<string, unknown>>(
     formValues,
     defaultFormValues,
 }: FormContextProviderProps<V>) {
-    const util = createFieldSetUtil({ ...options, defaultFormValues, formValues });
+    const util = createFieldUtilSet({ ...options, defaultFormValues, formValues });
     const context: FormContext<any> = {
         ...util,
         formValues,
@@ -66,7 +66,8 @@ export interface FieldInfo {
 }
 
 export function useField(fieldName?: string): FieldInfo {
-    const { getFieldDefaultValue, getFieldName, getFieldValue, isFieldIncluded, options } = useFormContext();
+    const { getFieldDefaultValue, getFieldName, getFieldValue, isFieldIncluded, getFieldError, options } =
+        useFormContext();
     return {
         params: {
             name: getFieldName(fieldName),
@@ -74,6 +75,7 @@ export function useField(fieldName?: string): FieldInfo {
             defaultValue: getFieldDefaultValue(fieldName),
             readOnly: Boolean(options?.readOnly),
             disabled: Boolean(options?.disabled),
+            error: getFieldError(fieldName),
         },
         isIncluded: isFieldIncluded(fieldName),
     };
