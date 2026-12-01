@@ -33,6 +33,7 @@ const DataTableExample: FC = () => {
                 { name: "Audit trail", status: "Ready" },
                 { name: "Access review", status: "In progress" },
             ]}
+            pageSize={5}
         />
     );
 };
@@ -142,7 +143,9 @@ const ControlledVisibilityExample: FC = () => {
 
     return (
         <div className="space-y-3">
-            <button type="button" onClick={() => setPageSize(3)}>Set page size to 3</button>
+            <button type="button" onClick={() => setPageSize(3)}>
+                Set page size to 3
+            </button>
             <button type="button" onClick={() => setColumnVisibility({ status: false })}>
                 Hide status externally
             </button>
@@ -195,9 +198,7 @@ const ControlledBuiltInExample: FC = () => {
         <div className="space-y-3">
             <button
                 type="button"
-                onClick={() =>
-                    setColumnFilters([{ id: "name", value: { type: "string", value: "Backup" } }])
-                }
+                onClick={() => setColumnFilters([{ id: "name", value: { type: "string", value: "Backup" } }])}
             >
                 Set name filter
             </button>
@@ -237,16 +238,37 @@ const TypedFiltersExample: FC = () => {
 
     return (
         <div className="space-y-3">
-            <button type="button" onClick={() => setColumnFilters([
-                { id: "score", value: { type: "float", field: "gt", value: "10" } },
-            ])}>Score above 10</button>
-            <button type="button" onClick={() => setColumnFilters([
-                { id: "created", value: { type: "date", field: "gte", value: "2026-02-01" } },
-            ])}>Created in February</button>
-            <button type="button" onClick={() => setColumnFilters([
-                { id: "active", value: { type: "boolean", field: "equals", value: "true" } },
-            ])}>Active only</button>
-            <button type="button" onClick={() => setColumnFilters([])}>Clear filters</button>
+            <button
+                type="button"
+                onClick={() =>
+                    setColumnFilters([{ id: "score", value: { type: "float", field: "gt", value: "10" } }])
+                }
+            >
+                Score above 10
+            </button>
+            <button
+                type="button"
+                onClick={() =>
+                    setColumnFilters([
+                        { id: "created", value: { type: "date", field: "gte", value: "2026-02-01" } },
+                    ])
+                }
+            >
+                Created in February
+            </button>
+            <button
+                type="button"
+                onClick={() =>
+                    setColumnFilters([
+                        { id: "active", value: { type: "boolean", field: "equals", value: "true" } },
+                    ])
+                }
+            >
+                Active only
+            </button>
+            <button type="button" onClick={() => setColumnFilters([])}>
+                Clear filters
+            </button>
             <button type="button" onClick={() => setManualFiltering((value) => !value)}>
                 {manualFiltering ? "Enable client filtering" : "Enable manual filtering"}
             </button>

@@ -12,7 +12,16 @@ import {
     FieldSet,
 } from "@/components/ui/field.js";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
-import { useEffect, useId, useState, type ChangeEvent, type ComponentProps, type FC, type SubmitEvent } from "react";
+import {
+    useEffect,
+    useId,
+    useState,
+    type ChangeEvent,
+    type ComponentProps,
+    type FC,
+    type FormEvent,
+    type SubmitEvent,
+} from "react";
 import { Input } from "@/components/ui/input.js";
 import { Textarea } from "@/components/ui/textarea.js";
 
@@ -183,6 +192,41 @@ export const FieldFilter: FC<FieldFilterProps> = ({
         setRegexDraft(null);
     }, [value, filterField]);
 
+    // Controlled textareas need a local input handler; the form applies valid changes.
+    function handleInput(event: FormEvent<HTMLInputElement | HTMLTextAreaElement>) {
+        const { name, value: nextValue } = event.currentTarget;
+        setRegexDraft(
+            name === "regex" && nextValue && compileFieldFilterRegex(nextValue) instanceof SyntaxError
+                ? nextValue
+                : null,
+        );
+    }
+
+    function handleChange(event: ChangeEvent<HTMLFormElement>) {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+
+        const { name, value: nextValue } = target;
+        switch (name) {
+            case "equals":
+            case "gt":
+            case "lt":
+            case "gte":
+            case "lte":
+            case "startsWith":
+            case "endsWith":
+            case "regex":
+            case "includes":
+                if (name === "regex" && nextValue && compileFieldFilterRegex(nextValue) instanceof SyntaxError) {
+                    return;
+                }
+                onValueChange?.(nextValue, name);
+                break;
+            default:
+                console.error("FieldFilter received an unexpected field change:", name);
+        }
+    }
+
     function handleSubmit(ev: SubmitEvent<HTMLFormElement>) {
         ev.preventDefault();
         if (regexError) return;
@@ -228,15 +272,7 @@ export const FieldFilter: FC<FieldFilterProps> = ({
                             : {})}
                         aria-invalid={isInvalid || undefined}
                         aria-describedby={isInvalid ? `${formId}-regex-error` : undefined}
-                        onChange={(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-                            const nextValue = event.target.value;
-                            if (isRegex && nextValue && compileFieldFilterRegex(nextValue) instanceof SyntaxError) {
-                                setRegexDraft(nextValue);
-                                return;
-                            }
-                            setRegexDraft(null);
-                            onValueChange?.(nextValue, fieldName);
-                        }}
+                        onInput={handleInput}
                         {...inpProps}
                     />
                     {isInvalid && (
@@ -253,7 +289,7 @@ export const FieldFilter: FC<FieldFilterProps> = ({
                 {label}
             </PopoverTrigger>
             <PopoverContent className="w-105 p-4" align="center" sideOffset={8}>
-                <form onSubmit={handleSubmit}>
+                <form onChange={handleChange} onSubmit={handleSubmit}>
                     <FieldSet>
                         <FieldLegend>{label ?? "Filter"}</FieldLegend>
                         <FieldDescription>Set the matching rule and value for this column.</FieldDescription>

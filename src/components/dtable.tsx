@@ -29,7 +29,7 @@ import {
     useTable,
 } from "@tanstack/react-table";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table.js";
-import { useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
 import { Empty, EmptyHeader, EmptyDescription } from "@/components/ui/empty.js";
 import { cn } from "@/lib/utils.js";
 import { Spinner } from "@/components/ui/spinner.js";
@@ -41,6 +41,7 @@ import {
     ArrowUpIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
+    Columns3Icon,
     LucideFilter,
 } from "lucide-react";
 import {
@@ -49,7 +50,6 @@ import {
     type FieldFilterFormData,
     type FieldFilterValueType,
 } from "./field-filter.js";
-import { Toggle } from "@/components/ui/toggle.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
 
@@ -357,9 +357,17 @@ function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProp
                     })}
             </div>
             <div>
-                <Toggle size="sm" pressed={open} onPressedChange={setOpen} variant="outline" aria-label="Filters">
-                    <LucideFilter className="group-aria-pressed/toggle:fill-foreground" />
-                </Toggle>
+                <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    aria-label="Filters"
+                    aria-pressed={open}
+                    onClick={() => setOpen((previous) => !previous)}
+                    className="aria-pressed:bg-muted"
+                >
+                    <LucideFilter className="group-aria-pressed/button:fill-foreground" />
+                </Button>
             </div>
         </div>
     );
@@ -369,22 +377,43 @@ function DTableColumnSelector<TData extends RowData = any>({ table }: DTableFilt
     const id = useId();
     const columns = table.getAllLeafColumns().filter((column) => column.accessorFn && column.getCanHide?.());
 
+    function handleChange(event: ChangeEvent<HTMLFormElement>) {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement) || target.name !== "column") return;
+        const column = columns.find((item) => item.id === target.value);
+        if (!column) {
+            console.error("DTable received an unexpected column visibility change:", target.value);
+            return;
+        }
+        column.toggleVisibility(target.checked);
+    }
+
     return (
         <Popover>
-            <PopoverTrigger render={<Button type="button" variant="outline" size="sm" disabled={!columns.length} />}>
-                Columns
+            <PopoverTrigger
+                render={<Button type="button" variant="outline" size="icon" aria-label="Columns" disabled={!columns.length} />}
+            >
+                <Columns3Icon />
             </PopoverTrigger>
             <PopoverContent align="end" className="w-48">
-                {columns.map((column, index) => (
-                    <label key={column.id} htmlFor={`${id}-${index}`} className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                            id={`${id}-${index}`}
-                            checked={column.getIsVisible()}
-                            onCheckedChange={(checked) => column.toggleVisibility(checked)}
-                        />
-                        {typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}
-                    </label>
-                ))}
+                <form
+                    aria-label="Visible columns"
+                    className="flex flex-col gap-2.5"
+                    onChange={handleChange}
+                    onSubmit={(event) => event.preventDefault()}
+                >
+                    {columns.map((column, index) => (
+                        <label key={column.id} htmlFor={`${id}-${index}`} className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                                id={`${id}-${index}`}
+                                name="column"
+                                value={column.id}
+                                checked={column.getIsVisible()}
+                            />
+                            {typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}
+                        </label>
+                    ))}
+                </form>
             </PopoverContent>
         </Popover>
     );
