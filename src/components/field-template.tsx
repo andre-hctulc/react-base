@@ -33,7 +33,9 @@ interface ComputedFieldParams {
     value?: any;
 }
 
-export type FieldInputProps = Omit<FieldParams, "label" | "error" | "description">;
+export type FieldInputProps = Omit<FieldParams, "label" | "error" | "description"> & {
+    "aria-invalid"?: boolean;
+};
 
 export type FieldRenderer = (params: FieldParams & ComputedFieldParams) => ReactNode;
 
@@ -78,6 +80,7 @@ export function FieldTemplate<S extends boolean>({
         value: p.value,
         readOnly: p.readOnly,
         disabled: p.disabled,
+        "aria-invalid": p.error ? true : undefined,
     };
     // remove undefined values from inputProps
     for (const [key, value] of Object.entries(inputProps)) {
@@ -90,7 +93,10 @@ export function FieldTemplate<S extends boolean>({
 
     if (asSet) {
         return (
-            <FieldSet {...(fieldProps as ComponentProps<typeof FieldSet>)}>
+            <FieldSet
+                data-invalid={p.error ? true : undefined}
+                {...(fieldProps as ComponentProps<typeof FieldSet>)}
+            >
                 {isValidElement(children) ? (
                     <>
                         {p.label && <FieldLegend variant="label">{p.label}</FieldLegend>}
@@ -106,7 +112,7 @@ export function FieldTemplate<S extends boolean>({
     }
 
     return (
-        <Field {...(fieldProps as ComponentProps<typeof Field>)}>
+        <Field data-invalid={p.error ? true : undefined} {...(fieldProps as ComponentProps<typeof Field>)}>
             {isValidElement(children) ? (
                 isHorizontal ? (
                     <>
