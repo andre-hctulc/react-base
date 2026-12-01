@@ -2,7 +2,6 @@ import { useState, type FC } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
     createFilteredRowModel,
-    createPaginatedRowModel,
     createSortedRowModel,
     filterFn_includesString,
     sortFn_alphanumeric,
@@ -13,6 +12,7 @@ import {
     type ColumnFiltersState,
     type PaginationState,
     type SortingState,
+    type ColumnVisibilityState,
 } from "@tanstack/react-table";
 import { DTable, dtableFeatures, type DTableFeatures } from "../src/components/dtable.js";
 
@@ -46,7 +46,6 @@ type Item = { name: string; status: string };
 const controlledFeatures = tableFeatures({
     ...dtableFeatures,
     filteredRowModel: createFilteredRowModel(),
-    paginatedRowModel: createPaginatedRowModel(),
     sortedRowModel: createSortedRowModel(),
     filterFns: { includesString: filterFn_includesString },
     sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, text: sortFn_text },
@@ -66,6 +65,7 @@ const controlledData: Item[] = [
 
 const ControlledExample: FC = () => {
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 2 });
+    const [enablePagination, setEnablePagination] = useState(true);
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [sorting, setSorting] = useState<SortingState>([]);
     const nameFilter = columnFilters.find((filter) => filter.id === "name")?.value;
@@ -92,12 +92,16 @@ const ControlledExample: FC = () => {
             <button type="button" onClick={() => setPagination({ pageIndex: 0, pageSize: 4 })}>
                 Show four rows
             </button>
+            <button type="button" onClick={() => setEnablePagination((enabled) => !enabled)}>
+                {enablePagination ? "Hide pagination controls" : "Show pagination controls"}
+            </button>
             <DTable
                 columns={controlledColumns}
                 data={controlledData}
                 features={controlledFeatures}
                 pagination={pagination}
                 onPaginationChange={setPagination}
+                enablePagination={enablePagination}
                 columnFilters={columnFilters}
                 onColumnFiltersChange={setColumnFilters}
                 sorting={sorting}
@@ -112,6 +116,74 @@ const ControlledExample: FC = () => {
 /** Custom filters can update the same controlled state used by the table. */
 export const Controlled: Story = {
     render: () => <ControlledExample />,
+};
+
+const paginationData: Item[] = Array.from({ length: 12 }, (_, index) => ({
+    name: `Item ${index + 1}`,
+    status: "Ready",
+}));
+
+/** A default page size enables uncontrolled pagination. */
+export const Pagination: Story = {
+    render: () => <DTable columns={controlledColumns} data={paginationData} defaultPageSize={10} />,
+};
+
+const selectorColumns: ColumnDef<DTableFeatures, Item>[] = [
+    { id: "actions", header: "Actions", cell: () => "View" },
+    { accessorKey: "name", header: () => "Name" },
+    { accessorKey: "status", header: "Status" },
+];
+
+const ControlledVisibilityExample: FC = () => {
+    const [pageSize, setPageSize] = useState(2);
+    const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+    const [fixedPageSize, setFixedPageSize] = useState(false);
+    const [hideControls, setHideControls] = useState(false);
+
+    return (
+        <div className="space-y-3">
+            <button type="button" onClick={() => setPageSize(3)}>Set page size to 3</button>
+            <button type="button" onClick={() => setColumnVisibility({ status: false })}>
+                Hide status externally
+            </button>
+            <button type="button" onClick={() => setFixedPageSize((fixed) => !fixed)}>
+                Toggle fixed size
+            </button>
+            <button type="button" onClick={() => setHideControls((hidden) => !hidden)}>
+                Toggle built-in controls
+            </button>
+            <DTable
+                columns={selectorColumns}
+                data={controlledData}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+                fixedPageSize={fixedPageSize}
+                columnVisibility={columnVisibility}
+                onColumnVisibilityChange={setColumnVisibility}
+                disableFilter={hideControls}
+                sortDisabled={hideControls}
+                disableColumnSelector={hideControls}
+            />
+        </div>
+    );
+};
+
+/** Page size and column visibility can be controlled independently. */
+export const ControlledVisibility: Story = {
+    render: () => <ControlledVisibilityExample />,
+};
+
+/** Default-prefixed props initialize uncontrolled table state. */
+export const DefaultState: Story = {
+    render: () => (
+        <DTable
+            columns={controlledColumns}
+            data={controlledData}
+            defaultPageSize={2}
+            defaultSorting={[{ id: "name", desc: false }]}
+            defaultColumnVisibility={{ status: false }}
+        />
+    ),
 };
 
 const ControlledBuiltInExample: FC = () => {

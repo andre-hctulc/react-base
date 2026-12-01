@@ -502,6 +502,8 @@
                 "native-select",
                 "button",
                 "toggle",
+                "checkbox",
+                "popover",
                 "andre-hctulc/react-base/field-filter"
             ],
             "dependencies": ["@tanstack/react-table"],

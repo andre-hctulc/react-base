@@ -8,6 +8,9 @@ import {
     columnVisibilityFeature,
     constructFilterFn,
     createFilteredRowModel,
+    createPaginatedRowModel,
+    createSortedRowModel,
+    functionalUpdate,
     type ReactTable,
     type OnChangeFn,
     type PaginationState,
@@ -15,13 +18,18 @@ import {
     type RowData,
     type SortingState,
     rowSortingFeature,
+    sortFn_alphanumeric,
+    sortFn_basic,
+    sortFn_datetime,
+    sortFn_text,
     tableFeatures,
     type TableOptions,
     type TableState,
+    type ColumnVisibilityState,
     useTable,
 } from "@tanstack/react-table";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table.js";
-import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { Empty, EmptyHeader, EmptyDescription } from "@/components/ui/empty.js";
 import { cn } from "@/lib/utils.js";
 import { Spinner } from "@/components/ui/spinner.js";
@@ -42,6 +50,8 @@ import {
     type FieldFilterValueType,
 } from "./field-filter.js";
 import { Toggle } from "@/components/ui/toggle.js";
+import { Checkbox } from "@/components/ui/checkbox.js";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
 
 const dtableBaseFeatures = tableFeatures({
     columnFilteringFeature,
@@ -54,6 +64,14 @@ const dtableBaseFeatures = tableFeatures({
 export const dtableFeatures = tableFeatures({
     ...dtableBaseFeatures,
     filteredRowModel: createFilteredRowModel(),
+    paginatedRowModel: createPaginatedRowModel(),
+    sortedRowModel: createSortedRowModel(),
+    sortFns: {
+        alphanumeric: sortFn_alphanumeric,
+        basic: sortFn_basic,
+        datetime: sortFn_datetime,
+        text: sortFn_text,
+    },
 });
 
 export type DTableFeatures = typeof dtableBaseFeatures;
@@ -158,57 +176,60 @@ const dtableFilter = constructFilterFn({
 
 export interface DTableProps<TData extends RowData = any> extends ComponentProps<"div"> {
     columns: ColumnDef<DTableFeatures, TData, any>[];
+    /** Custom features must provide any required client-side row models. */
     features?: DTableFeatures;
-    /**
-     * The data to be displayed in the table.
-     * If undefined, the table will show a loading state.
-     * If an empty array, it will show an empty state.
-     */
+    /** Undefined shows loading; an empty array shows the empty state. */
     data: TData[] | undefined;
     options?: Partial<TableOptions<DTableFeatures, TData>>;
     selector?: (state: TableState<DTableFeatures>) => TableState<DTableFeatures>;
-    /** Error content to be displayed in the table. */
+    /** Error content. */
     error?: ReactNode;
-    /** Empty state content to be displayed when there is no data. */
+    /** Empty state content. */
     empty?: ReactNode;
-    /** Loading state content to be displayed when data is undefined. */
+    /** Loading state content. */
     loading?: ReactNode;
     /** Page sizes offered by the pagination control. */
     pageSizeOptions?: number[];
-    /**
-     * Controlled state takes precedence over the same slice in options.state.
-     * Change callbacks use TanStack's value-or-updater convention. Pair each
-     * controlled slice with its callback, or configure it through options.
-     * External atoms in options take precedence over controlled state.
-     * Filtering is client-side by default; set options.manualFiltering to
-     * process data externally. Custom features must include a filtered row
-     * model to filter locally. Sorting and pagination require row models.
-     */
+    /** Hide pagination controls when false, without disabling active pagination. */
+    enablePagination?: boolean;
+    /** Controlled size, overriding pagination.pageSize; pair with onPageSizeChange. */
+    pageSize?: number;
+    onPageSizeChange?: OnChangeFn<number>;
+    /** Initial page size for an uncontrolled table. Enables pagination. */
+    defaultPageSize?: number;
+    /** Show the size as text instead of a selector. */
+    fixedPageSize?: boolean;
+    /** Controlled slices override options.state; options.atoms take precedence. */
     pagination?: PaginationState;
     onPaginationChange?: OnChangeFn<PaginationState>;
-    /**
-     * Built-in filters use { type, value, field } values; field is the
-     * FieldFilter condition name. String matching is case-insensitive.
-     * Plain string values use includes. Custom column filters may use any
-     * TanStack value and override the default filter.
-     */
+    /** Initial pagination state; defaultPageSize takes precedence over its pageSize. */
+    defaultPagination?: PaginationState;
+    /** Built-in filters use { type, value, field }; plain strings use case-insensitive includes. */
     columnFilters?: ColumnFiltersState;
     onColumnFiltersChange?: OnChangeFn<ColumnFiltersState>;
+    defaultColumnFilters?: ColumnFiltersState;
     sorting?: SortingState;
     onSortingChange?: OnChangeFn<SortingState>;
-    /**
-     * Show built-in column filter controls. Their type is inferred from the
-     * first non-null value unless the controlled filter specifies a type.
-     * Defaults to true.
-     */
+    defaultSorting?: SortingState;
+    columnVisibility?: ColumnVisibilityState;
+    onColumnVisibilityChange?: OnChangeFn<ColumnVisibilityState>;
+    defaultColumnVisibility?: ColumnVisibilityState;
+    /** Hide filtering controls without disabling filtering. */
+    disableFilter?: boolean;
+    /** Hide sorting controls without disabling sorting. */
+    sortDisabled?: boolean;
+    /** Hide the column selector without disabling column visibility. */
+    disableColumnSelector?: boolean;
+    /** Show built-in filters; their type is inferred from the first non-null value. */
     showFilters?: boolean;
 }
 
 interface DTableHeaderProps<TData extends RowData = any> {
     table: ReactTable<DTableFeatures, TData>;
+    sortDisabled?: boolean;
 }
 
-function DTableHeader<TData extends RowData = any>({ table }: DTableHeaderProps<TData>) {
+function DTableHeader<TData extends RowData = any>({ table, sortDisabled }: DTableHeaderProps<TData>) {
     return (
         <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -216,8 +237,7 @@ function DTableHeader<TData extends RowData = any>({ table }: DTableHeaderProps<
                     {headerGroup.headers.map((header) => {
                         const column = header.column;
                         const headerContent = <table.FlexRender header={header} />;
-                        const canSort =
-                            typeof header.column.columnDef.header === "string" && column.getCanSort?.();
+                        const canSort = !sortDisabled && column.getCanSort?.();
                         const sortDirection = column.getIsSorted?.();
 
                         return (
@@ -258,7 +278,7 @@ interface DTableFiltersProps<TData extends RowData = any> {
 function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
     const [open, setOpen] = useState(false);
 
-    const filterableColumns = (table.getVisibleLeafColumns?.() ?? []).filter((column) =>
+    const filterableColumns = (table.getAllLeafColumns?.() ?? []).filter((column) =>
         column.getCanFilter?.(),
     );
 
@@ -337,11 +357,36 @@ function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProp
                     })}
             </div>
             <div>
-                <Toggle size="sm" pressed={open} onPressedChange={setOpen} variant="outline">
+                <Toggle size="sm" pressed={open} onPressedChange={setOpen} variant="outline" aria-label="Filters">
                     <LucideFilter className="group-aria-pressed/toggle:fill-foreground" />
                 </Toggle>
             </div>
         </div>
+    );
+}
+
+function DTableColumnSelector<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
+    const id = useId();
+    const columns = table.getAllLeafColumns().filter((column) => column.accessorFn && column.getCanHide?.());
+
+    return (
+        <Popover>
+            <PopoverTrigger render={<Button type="button" variant="outline" size="sm" disabled={!columns.length} />}>
+                Columns
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-48">
+                {columns.map((column, index) => (
+                    <label key={column.id} htmlFor={`${id}-${index}`} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                            id={`${id}-${index}`}
+                            checked={column.getIsVisible()}
+                            onCheckedChange={(checked) => column.toggleVisibility(checked)}
+                        />
+                        {typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}
+                    </label>
+                ))}
+            </PopoverContent>
+        </Popover>
     );
 }
 
@@ -350,6 +395,8 @@ interface DTableFooterProps<TData extends RowData = any> {
     dataLength: number;
     manualPagination?: boolean;
     pageSizeOptions: number[];
+    fixedPageSize?: boolean;
+    pageSizeReadOnly?: boolean;
 }
 
 function DTableFooter<TData extends RowData = any>({
@@ -357,6 +404,8 @@ function DTableFooter<TData extends RowData = any>({
     dataLength,
     manualPagination,
     pageSizeOptions,
+    fixedPageSize,
+    pageSizeReadOnly,
 }: DTableFooterProps<TData>) {
     const pagination = table.state.pagination;
     const hasPagination = !!pagination && !!table.previousPage && !!table.nextPage;
@@ -367,33 +416,45 @@ function DTableFooter<TData extends RowData = any>({
 
     const pageCount = table.getPageCount?.();
     const canGoPrevious = table.getCanPreviousPage?.() ?? false;
-    const canGoNext =
-        (table.getCanNextPage?.() ?? false) && (!manualPagination || dataLength >= pagination.pageSize);
+    const hasKnownTotal = table.options.pageCount !== undefined
+        ? table.options.pageCount !== -1
+        : table.options.rowCount !== undefined;
+    const canGoNext = manualPagination && !hasKnownTotal
+        ? dataLength >= pagination.pageSize
+        : table.getCanNextPage?.() ?? false;
 
     return (
         <div className="flex flex-wrap items-center justify-end gap-2">
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 Rows per page
-                <NativeSelect
-                    size="sm"
-                    value={String(pagination.pageSize)}
-                    onChange={(event) => table.setPageSize?.(Number(event.target.value))}
-                >
-                    {!pageSizeOptions.includes(pagination.pageSize) && (
-                        <NativeSelectOption value={pagination.pageSize}>
-                            {pagination.pageSize}
-                        </NativeSelectOption>
-                    )}
-                    {pageSizeOptions.map((pageSize) => (
-                        <NativeSelectOption key={pageSize} value={pageSize}>
-                            {pageSize}
-                        </NativeSelectOption>
-                    ))}
-                </NativeSelect>
-            </label>
+                {fixedPageSize ? (
+                    <span>{pagination.pageSize}</span>
+                ) : (
+                    <NativeSelect
+                        size="sm"
+                        aria-label="Rows per page"
+                        disabled={pageSizeReadOnly}
+                        value={String(pagination.pageSize)}
+                        onChange={(event) => table.setPageSize?.(Number(event.target.value))}
+                    >
+                        {!pageSizeOptions.includes(pagination.pageSize) && (
+                            <NativeSelectOption value={pagination.pageSize}>
+                                {pagination.pageSize}
+                            </NativeSelectOption>
+                        )}
+                        {pageSizeOptions.map((pageSize) => (
+                            <NativeSelectOption key={pageSize} value={pageSize}>
+                                {pageSize}
+                            </NativeSelectOption>
+                        ))}
+                    </NativeSelect>
+                )}
+            </div>
             <span className="min-w-20 text-center text-sm text-muted-foreground">
                 Page {pagination.pageIndex + 1}
-                {pageCount !== undefined && pageCount > 0 ? ` of ${pageCount}` : ""}
+                {(!manualPagination || hasKnownTotal) && pageCount !== undefined && pageCount > 0
+                    ? ` of ${pageCount}`
+                    : ""}
             </span>
             <Button
                 type="button"
@@ -432,12 +493,26 @@ export function DTable<TData extends RowData = any>({
     loading,
     features,
     pageSizeOptions = [10, 20, 50],
+    enablePagination = true,
+    pageSize,
+    onPageSizeChange,
+    defaultPageSize,
+    fixedPageSize,
     pagination,
     onPaginationChange,
+    defaultPagination,
     columnFilters,
     onColumnFiltersChange,
+    defaultColumnFilters,
     sorting,
     onSortingChange,
+    defaultSorting,
+    columnVisibility,
+    onColumnVisibilityChange,
+    defaultColumnVisibility,
+    disableFilter,
+    sortDisabled,
+    disableColumnSelector,
     showFilters = true,
     ...props
 }: DTableProps<TData>) {
@@ -449,6 +524,56 @@ export function DTable<TData extends RowData = any>({
         () => ({ filterFn: dtableFilter, ...options?.defaultColumn }),
         [options?.defaultColumn],
     );
+    for (const [name, size] of [["pageSize", pageSize], ["defaultPageSize", defaultPageSize]] as const) {
+        if (size !== undefined && size !== Infinity && (!Number.isInteger(size) || size < 1)) {
+            throw new RangeError(`${name} must be a positive integer or Infinity.`);
+        }
+    }
+    const initialPagination: PaginationState = {
+        pageIndex: defaultPagination?.pageIndex ?? options?.initialState?.pagination?.pageIndex ?? 0,
+        pageSize: defaultPageSize ?? defaultPagination?.pageSize ?? options?.initialState?.pagination?.pageSize ?? 10,
+    };
+    const [localPagination, setLocalPagination] = useState(initialPagination);
+    const externalPagination = pagination ?? options?.state?.pagination;
+    const paginationAtom = options?.atoms?.pagination;
+    const managePageSize = pageSize !== undefined || onPageSizeChange !== undefined;
+    const effectivePagination = paginationAtom?.get() ?? {
+        ...(externalPagination ?? localPagination),
+        ...(pageSize !== undefined && { pageSize }),
+    };
+    const paginationEnabled =
+        pageSize !== undefined || defaultPageSize !== undefined || defaultPagination !== undefined ||
+        externalPagination !== undefined || paginationAtom !== undefined ||
+        options?.initialState?.pagination !== undefined;
+    const paginationChange = onPaginationChange ?? options?.onPaginationChange;
+
+    const handlePaginationChange: OnChangeFn<PaginationState> = (updater) => {
+        const next = functionalUpdate(updater, effectivePagination);
+        if (paginationAtom) {
+            if (paginationChange) paginationChange(updater);
+            else paginationAtom.set((previous) => functionalUpdate(updater, previous));
+        } else {
+            if (!externalPagination) {
+                setLocalPagination((previous) =>
+                    functionalUpdate(updater, {
+                        ...previous,
+                        ...(pageSize !== undefined && { pageSize }),
+                    }),
+                );
+            }
+            if (paginationChange) {
+                paginationChange((previous) => {
+                    const updated = functionalUpdate(updater, {
+                        ...previous,
+                        ...(pageSize !== undefined && { pageSize }),
+                    });
+                    return pageSize === undefined ? updated : { ...updated, pageSize };
+                });
+            }
+        }
+        if (next.pageSize !== effectivePagination.pageSize) onPageSizeChange?.(next.pageSize);
+    };
+
     const table = useTable<DTableFeatures, TData>(
         {
             features: features ?? dtableFeatures,
@@ -456,36 +581,67 @@ export function DTable<TData extends RowData = any>({
             data: dataList,
             ...options,
             defaultColumn,
+            initialState: {
+                ...options?.initialState,
+                pagination: initialPagination,
+                ...(defaultColumnFilters !== undefined && { columnFilters: defaultColumnFilters }),
+                ...(defaultSorting !== undefined && { sorting: defaultSorting }),
+                ...(defaultColumnVisibility !== undefined && { columnVisibility: defaultColumnVisibility }),
+            },
             state: {
                 ...options?.state,
-                ...(pagination !== undefined && { pagination }),
+                ...(managePageSize && !paginationAtom
+                    ? { pagination: effectivePagination }
+                    : pagination !== undefined && { pagination }),
                 ...(columnFilters !== undefined && { columnFilters }),
                 ...(sorting !== undefined && { sorting }),
+                ...(columnVisibility !== undefined && { columnVisibility }),
             },
-            ...(onPaginationChange && { onPaginationChange }),
+            ...(managePageSize
+                ? { onPaginationChange: handlePaginationChange }
+                : onPaginationChange && { onPaginationChange }),
             ...(onColumnFiltersChange && { onColumnFiltersChange }),
             ...(onSortingChange && { onSortingChange }),
+            ...(onColumnVisibilityChange && { onColumnVisibilityChange }),
         },
         selector,
     );
-    const rowModel = table.getRowModel();
+    const currentPageIndex = table.state.pagination?.pageIndex;
+    const currentPageSize = table.state.pagination?.pageSize;
+    useEffect(() => {
+        if (!managePageSize && currentPageIndex !== undefined && currentPageSize !== undefined) {
+            setLocalPagination((previous) =>
+                previous.pageIndex === currentPageIndex && previous.pageSize === currentPageSize
+                    ? previous
+                    : { pageIndex: currentPageIndex, pageSize: currentPageSize },
+            );
+        }
+    }, [managePageSize, currentPageIndex, currentPageSize]);
+
+    const rowModel = paginationEnabled ? table.getRowModel() : table.getPrePaginatedRowModel();
     const manualPagination = (table.options as { manualPagination?: boolean }).manualPagination;
+    const visibleColumnCount = Math.max(1, table.getVisibleLeafColumns().length);
 
     return (
         <div className={cn("space-y-3", className)} {...props}>
-            {showFilters && <DTableFilters table={table} />}
+            {(!disableColumnSelector || (!disableFilter && showFilters)) && (
+                <div className="flex items-start justify-end gap-3">
+                    {!disableFilter && showFilters && <DTableFilters table={table} />}
+                    {!disableColumnSelector && <DTableColumnSelector table={table} />}
+                </div>
+            )}
             <div className="overflow-auto rounded border">
                 <Table>
-                    <DTableHeader table={table} />
+                    <DTableHeader table={table} sortDisabled={sortDisabled} />
                     <TableBody>
                         {error ? (
                             <TableRow>
-                                <TableCell colSpan={columns.length}>{error}</TableCell>
+                                <TableCell colSpan={visibleColumnCount}>{error}</TableCell>
                             </TableRow>
                         ) : rowModel.rows.length ? (
                             rowModel.rows.map((row) => (
                                 <TableRow key={row.id}>
-                                    {row.getAllCells().map((cell) => (
+                                    {row.getVisibleCells().map((cell) => (
                                         <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
                                             <table.FlexRender cell={cell} />
                                         </TableCell>
@@ -494,7 +650,7 @@ export function DTable<TData extends RowData = any>({
                             ))
                         ) : data ? (
                             <TableRow>
-                                <TableCell colSpan={columns.length}>
+                                <TableCell colSpan={visibleColumnCount}>
                                     {typeof empty === "string" || !empty ? (
                                         <Empty>
                                             <EmptyHeader>
@@ -510,7 +666,7 @@ export function DTable<TData extends RowData = any>({
                             </TableRow>
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={columns.length}>
+                                <TableCell colSpan={visibleColumnCount}>
                                     {loading || (
                                         <Empty>
                                             <Spinner className="size-8" />
@@ -522,12 +678,16 @@ export function DTable<TData extends RowData = any>({
                     </TableBody>
                 </Table>
             </div>
-            <DTableFooter
-                table={table}
-                dataLength={dataList.length}
-                manualPagination={manualPagination}
-                pageSizeOptions={pageSizeOptions}
-            />
+            {paginationEnabled && enablePagination && (
+                <DTableFooter
+                    table={table}
+                    dataLength={dataList.length}
+                    manualPagination={manualPagination}
+                    pageSizeOptions={pageSizeOptions}
+                    fixedPageSize={fixedPageSize}
+                    pageSizeReadOnly={pageSize !== undefined && !onPageSizeChange && !paginationAtom}
+                />
+            )}
         </div>
     );
 }
