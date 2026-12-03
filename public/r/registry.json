@@ -702,6 +702,25 @@
       "type": "registry:ui"
     },
     {
+      "name": "skeleton-variants",
+      "title": "Skeleton Variants",
+      "description": "Skeleton placeholders sized to match button and text variants.",
+      "dependencies": [
+        "class-variance-authority"
+      ],
+      "registryDependencies": [
+        "button",
+        "skeleton"
+      ],
+      "files": [
+        {
+          "path": "src/components/sekeleton-variants.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "type": "registry:ui"
+    },
+    {
       "name": "color-text",
       "title": "ColorText",
       "description": "Polymorphic text with color, size, lineClamp and margin variants.",
