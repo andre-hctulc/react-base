@@ -714,7 +714,7 @@
       ],
       "files": [
         {
-          "path": "src/components/sekeleton-variants.tsx",
+          "path": "src/components/skeleton-variants.tsx",
           "type": "registry:ui"
         }
       ],

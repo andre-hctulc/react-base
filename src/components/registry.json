@@ -272,7 +272,7 @@
             "registryDependencies": ["button", "skeleton"],
             "files": [
                 {
-                    "path": "sekeleton-variants.tsx",
+                    "path": "skeleton-variants.tsx",
                     "type": "registry:ui"
                 }
             ]
