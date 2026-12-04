@@ -976,7 +976,8 @@
       "title": "DTable",
       "description": "Data table component.",
       "dependencies": [
-        "@tanstack/react-table"
+        "@tanstack/react-table",
+        "lucide-react"
       ],
       "registryDependencies": [
         "table",

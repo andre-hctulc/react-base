@@ -506,7 +506,7 @@
                 "popover",
                 "input"
             ],
-            "dependencies": ["@tanstack/react-table"],
+            "dependencies": ["@tanstack/react-table", "lucide-react"],
             "files": [
                 {
                     "path": "dtable.tsx",

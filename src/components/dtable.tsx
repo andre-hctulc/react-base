@@ -29,7 +29,7 @@ import {
     useTable,
 } from "@tanstack/react-table";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table.js";
-import { useEffect, useId, useMemo, useState, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
 import { Empty, EmptyHeader, EmptyDescription } from "@/components/ui/empty.js";
 import { cn } from "@/lib/utils.js";
 import { Spinner } from "@/components/ui/spinner.js";
@@ -43,6 +43,8 @@ import {
     ChevronRightIcon,
     Columns3Icon,
     LucideFilter,
+    PlusIcon,
+    XIcon,
 } from "lucide-react";
 import { Input } from "@/components/ui/input.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
@@ -113,97 +115,111 @@ type ResolvedDTableFilter =
     | { kind: "condition"; field: DTableFilterCondition; type: string; value: string; regex?: RegExp }
     | { kind: "invalid" };
 
+type ResolvedDTableFilterValue = ResolvedDTableFilter | { kind: "and"; filters: ResolvedDTableFilter[] };
+
+function resolveSingleDTableFilter(filter: unknown): ResolvedDTableFilter {
+    if (typeof filter === "string" || typeof filter === "number" || typeof filter === "boolean") {
+        return { kind: "text", value: String(filter ?? "").toLowerCase() };
+    }
+
+    if (
+        typeof filter !== "object" || filter === null || !("type" in filter) ||
+        !("value" in filter) || typeof filter.value !== "string"
+    ) {
+        console.error("DTable received an invalid field filter.");
+        return { kind: "invalid" };
+    }
+    if (
+        filter.type !== "string" && filter.type !== "infer" && filter.type !== "int" &&
+        filter.type !== "float" && filter.type !== "date" && filter.type !== "boolean"
+    ) {
+        console.error("DTable received an unsupported field filter type.");
+        return { kind: "invalid" };
+    }
+
+    const field = "field" in filter ? filter.field : "equals";
+    if (
+        typeof field !== "string" ||
+        !dtableFilterConditions.includes(field as DTableFilterCondition)
+    ) {
+        console.error("DTable received an unsupported field filter condition.");
+        return { kind: "invalid" };
+    }
+    const condition = field as DTableFilterCondition;
+
+    const regex = condition === "regex" ? compileDTableFilterRegex(filter.value) : undefined;
+    if (regex instanceof SyntaxError) {
+        console.error("DTable received an invalid regular expression.", regex);
+        return { kind: "invalid" };
+    }
+
+    return { kind: "condition", field: condition, type: filter.type, value: filter.value, regex };
+}
+
+function matchDTableFilter(dataValue: unknown, filter: ResolvedDTableFilter): boolean {
+    if (dataValue == null || filter.kind === "invalid") return false;
+    if (filter.kind === "text") return String(dataValue).toLowerCase().includes(filter.value);
+
+    const { field, type, value, regex } = filter;
+    if (field === "regex") return regex?.test(String(dataValue)) ?? false;
+    if (field === "startsWith") return String(dataValue).toLowerCase().startsWith(value.toLowerCase());
+    if (field === "endsWith") return String(dataValue).toLowerCase().endsWith(value.toLowerCase());
+    if (field === "includes") return String(dataValue).toLowerCase().includes(value.toLowerCase());
+
+    let left: string | number | bigint | boolean;
+    let right: string | number | bigint | boolean;
+    if (type === "date" || (type === "infer" && dataValue instanceof Date)) {
+        left = dataValue instanceof Date
+            ? dataValue.getTime()
+            : typeof dataValue === "number" ? dataValue : Date.parse(String(dataValue));
+        right = Date.parse(value);
+        if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
+    } else if ((type === "int" || type === "infer") && typeof dataValue === "bigint") {
+        if (!/^-?\d+$/.test(value)) return false;
+        left = dataValue;
+        right = BigInt(value);
+    } else if (type === "int" || type === "float" || (type === "infer" && typeof dataValue === "number")) {
+        if (
+            value.trim() === "" || (typeof dataValue !== "number" && typeof dataValue !== "string") ||
+            (typeof dataValue === "string" && dataValue.trim() === "")
+        ) {
+            return false;
+        }
+        left = Number(dataValue);
+        right = Number(value);
+        if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
+    } else if (type === "boolean" || (type === "infer" && typeof dataValue === "boolean")) {
+        if (typeof dataValue !== "boolean" || (value !== "true" && value !== "false")) return false;
+        left = dataValue;
+        right = value === "true";
+    } else {
+        left = String(dataValue).toLowerCase();
+        right = value.toLowerCase();
+    }
+
+    switch (field) {
+        case "equals": return left === right;
+        case "gt": return left > right;
+        case "lt": return left < right;
+        case "gte": return left >= right;
+        case "lte": return left <= right;
+    }
+}
+
 const dtableFilter = constructFilterFn({
-    resolveFilterValue: (filter: unknown): ResolvedDTableFilter => {
-        if (typeof filter === "string" || typeof filter === "number" || typeof filter === "boolean") {
-            return { kind: "text", value: String(filter ?? "").toLowerCase() };
-        }
-
-        if (
-            typeof filter !== "object" || filter === null || !("type" in filter) ||
-            !("value" in filter) || typeof filter.value !== "string"
-        ) {
-            console.error("DTable received an invalid field filter.");
-            return { kind: "invalid" };
-        }
-        if (
-            filter.type !== "string" && filter.type !== "infer" && filter.type !== "int" &&
-            filter.type !== "float" && filter.type !== "date" && filter.type !== "boolean"
-        ) {
-            console.error("DTable received an unsupported field filter type.");
-            return { kind: "invalid" };
-        }
-
-        const field = "field" in filter ? filter.field : "equals";
-        if (
-            typeof field !== "string" ||
-            !dtableFilterConditions.includes(field as DTableFilterCondition)
-        ) {
-            console.error("DTable received an unsupported field filter condition.");
-            return { kind: "invalid" };
-        }
-        const condition = field as DTableFilterCondition;
-
-        const regex = condition === "regex" ? compileDTableFilterRegex(filter.value) : undefined;
-        if (regex instanceof SyntaxError) {
-            console.error("DTable received an invalid regular expression.", regex);
-            return { kind: "invalid" };
-        }
-
-        return { kind: "condition", field: condition, type: filter.type, value: filter.value, regex };
-    },
+    resolveFilterValue: (filter: unknown): ResolvedDTableFilterValue =>
+        Array.isArray(filter)
+            ? { kind: "and", filters: filter.map(resolveSingleDTableFilter) }
+            : resolveSingleDTableFilter(filter),
     autoRemove: (filter: unknown) =>
         filter == null || filter === "" ||
-        (typeof filter === "object" && "type" in filter && "value" in filter && filter.value === ""),
-    filter: (dataValue: unknown, filter: ResolvedDTableFilter) => {
-        if (dataValue == null || filter.kind === "invalid") return false;
-        if (filter.kind === "text") return String(dataValue).toLowerCase().includes(filter.value);
-
-        const { field, type, value, regex } = filter;
-        if (field === "regex") return regex?.test(String(dataValue)) ?? false;
-        if (field === "startsWith") return String(dataValue).toLowerCase().startsWith(value.toLowerCase());
-        if (field === "endsWith") return String(dataValue).toLowerCase().endsWith(value.toLowerCase());
-        if (field === "includes") return String(dataValue).toLowerCase().includes(value.toLowerCase());
-
-        let left: string | number | bigint | boolean;
-        let right: string | number | bigint | boolean;
-        if (type === "date" || (type === "infer" && dataValue instanceof Date)) {
-            left = dataValue instanceof Date
-                ? dataValue.getTime()
-                : typeof dataValue === "number" ? dataValue : Date.parse(String(dataValue));
-            right = Date.parse(value);
-            if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
-        } else if ((type === "int" || type === "infer") && typeof dataValue === "bigint") {
-            if (!/^-?\d+$/.test(value)) return false;
-            left = dataValue;
-            right = BigInt(value);
-        } else if (type === "int" || type === "float" || (type === "infer" && typeof dataValue === "number")) {
-            if (
-                value.trim() === "" || (typeof dataValue !== "number" && typeof dataValue !== "string") ||
-                (typeof dataValue === "string" && dataValue.trim() === "")
-            ) {
-                return false;
-            }
-            left = Number(dataValue);
-            right = Number(value);
-            if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
-        } else if (type === "boolean" || (type === "infer" && typeof dataValue === "boolean")) {
-            if (typeof dataValue !== "boolean" || (value !== "true" && value !== "false")) return false;
-            left = dataValue;
-            right = value === "true";
-        } else {
-            left = String(dataValue).toLowerCase();
-            right = value.toLowerCase();
-        }
-
-        switch (field) {
-            case "equals": return left === right;
-            case "gt": return left > right;
-            case "lt": return left < right;
-            case "gte": return left >= right;
-            case "lte": return left <= right;
-        }
-    },
+        (Array.isArray(filter) && filter.length === 0) ||
+        (typeof filter === "object" && filter !== null && !Array.isArray(filter) &&
+            "type" in filter && "value" in filter && filter.value === ""),
+    filter: (dataValue: unknown, filter: ResolvedDTableFilterValue) =>
+        filter.kind === "and"
+            ? filter.filters.every((item) => matchDTableFilter(dataValue, item))
+            : matchDTableFilter(dataValue, filter),
 });
 
 export interface DTableProps<TData extends RowData = any> extends ComponentProps<"div"> {
@@ -236,7 +252,10 @@ export interface DTableProps<TData extends RowData = any> extends ComponentProps
     onPaginationChange?: OnChangeFn<PaginationState>;
     /** Initial pagination state; defaultPageSize takes precedence over its pageSize. */
     defaultPagination?: PaginationState;
-    /** Built-in filters use { type, value, field }; plain strings use case-insensitive includes. */
+    /**
+     * Built-in filters use { type, value, field } or an array of such conditions combined with AND;
+     * plain strings use case-insensitive includes.
+     */
     columnFilters?: ColumnFiltersState;
     onColumnFiltersChange?: OnChangeFn<ColumnFiltersState>;
     defaultColumnFilters?: ColumnFiltersState;
@@ -307,11 +326,84 @@ interface DTableFiltersProps<TData extends RowData = any> {
     table: ReactTable<DTableFeatures, TData>;
 }
 
-function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
-    const id = useId();
-    // Conditions chosen for columns that don't have an active filter value yet.
-    const [draftConditions, setDraftConditions] = useState<Record<string, DTableFilterCondition>>({});
+interface DTableFilterRowProps {
+    /** All filterable columns; a column may appear in multiple rows. */
+    columnOptions: { id: string; label: string }[];
+    columnId: string;
+    condition: DTableFilterCondition;
+    value: string;
+    onColumnChange: (columnId: string) => void;
+    onConditionChange: (condition: DTableFilterCondition) => void;
+    onValueChange: (value: string) => void;
+    onRemove: () => void;
+}
 
+function DTableFilterRow({
+    columnOptions,
+    columnId,
+    condition,
+    value,
+    onColumnChange,
+    onConditionChange,
+    onValueChange,
+    onRemove,
+}: DTableFilterRowProps) {
+    return (
+        <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2">
+            <NativeSelect
+                size="sm"
+                className="w-full"
+                aria-label="Filter column"
+                value={columnId}
+                onChange={(event) => onColumnChange(event.target.value)}
+            >
+                {columnOptions.map((option) => (
+                    <NativeSelectOption key={option.id} value={option.id}>
+                        {option.label}
+                    </NativeSelectOption>
+                ))}
+            </NativeSelect>
+            <NativeSelect
+                size="sm"
+                aria-label="Filter condition"
+                value={condition}
+                onChange={(event) => onConditionChange(event.target.value as DTableFilterCondition)}
+            >
+                {dtableFilterConditions.map((filterCondition) => (
+                    <NativeSelectOption key={filterCondition} value={filterCondition}>
+                        {dtableFilterConditionLabels[filterCondition]}
+                    </NativeSelectOption>
+                ))}
+            </NativeSelect>
+            <Input
+                className="h-8"
+                placeholder="Value"
+                aria-label="Filter value"
+                value={value}
+                onChange={(event) => onValueChange(event.target.value)}
+            />
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Remove filter"
+                onClick={onRemove}
+            >
+                <XIcon aria-hidden="true" />
+            </Button>
+        </div>
+    );
+}
+
+interface DTableFilterRowState {
+    key: number;
+    columnId: string;
+    type: DTableFilterValueType;
+    condition: DTableFilterCondition;
+    value: string;
+}
+
+function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
     const filterableColumns = (table.getAllLeafColumns?.() ?? []).filter((column) =>
         column.getCanFilter?.(),
     );
@@ -328,114 +420,155 @@ function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProp
                 <LucideFilter />
             </PopoverTrigger>
             <PopoverContent align="end" className="w-96 max-w-[90vw]">
-                <form
-                    aria-label="Column filters"
-                    className="flex flex-col gap-2.5"
-                    onSubmit={(event) => event.preventDefault()}
-                >
-                    {filterableColumns.map((column, index) => {
-                        const label =
-                            typeof column.columnDef.header === "string" ? column.columnDef.header : column.id;
-                        const filterValue = column.getFilterValue?.();
-                        const sampleRow = table.getCoreRowModel().flatRows.find(
-                            (row) => row.getValue(column.id) != null,
-                        );
-                        const sample = sampleRow?.getValue(column.id);
-                        const inferredType: DTableFilterValueType = sample instanceof Date
-                            ? "date"
-                            : typeof sample === "number"
-                              ? "float"
-                              : typeof sample === "bigint"
-                                ? "int"
-                                : typeof sample === "boolean"
-                                  ? "boolean"
-                                  : "string";
-                        const filterState: {
-                            type: DTableFilterValueType;
-                            value: string;
-                            field: DTableFilterCondition | undefined;
-                        } =
-                            typeof filterValue === "object" && filterValue !== null && "type" in filterValue
-                                ? {
-                                      type: ((filterValue as { type?: string }).type ??
-                                          "string") as DTableFilterValueType,
-                                      value: String((filterValue as { value?: string }).value ?? ""),
-                                      field: (filterValue as { field?: DTableFilterCondition }).field ??
-                                          "equals",
-                                  }
-                                : {
-                                      type: inferredType,
-                                      value: filterValue == null ? "" : String(filterValue),
-                                      field: undefined,
-                                  };
-                        const condition =
-                            filterState.field ?? draftConditions[column.id] ?? "equals";
-
-                        return (
-                            <div
-                                key={column.id}
-                                className="grid grid-cols-[1fr_auto_1fr] items-center gap-2"
-                            >
-                                <label
-                                    htmlFor={`${id}-${index}`}
-                                    className="truncate text-sm"
-                                    title={label}
-                                >
-                                    {label}
-                                </label>
-                                <NativeSelect
-                                    size="sm"
-                                    aria-label={`${label} filter condition`}
-                                    value={condition}
-                                    onChange={(event) => {
-                                        const nextCondition = event.target
-                                            .value as DTableFilterCondition;
-                                        setDraftConditions((previous) => ({
-                                            ...previous,
-                                            [column.id]: nextCondition,
-                                        }));
-                                        if (filterState.value) {
-                                            column.setFilterValue?.({
-                                                type: filterState.type,
-                                                value: filterState.value,
-                                                field: nextCondition,
-                                            });
-                                        }
-                                    }}
-                                >
-                                    {dtableFilterConditions.map((filterCondition) => (
-                                        <NativeSelectOption
-                                            key={filterCondition}
-                                            value={filterCondition}
-                                        >
-                                            {dtableFilterConditionLabels[filterCondition]}
-                                        </NativeSelectOption>
-                                    ))}
-                                </NativeSelect>
-                                <Input
-                                    id={`${id}-${index}`}
-                                    className="h-8"
-                                    placeholder="Value"
-                                    value={filterState.value}
-                                    onChange={(event) => {
-                                        const nextValue = event.target.value;
-                                        column.setFilterValue?.(
-                                            nextValue
-                                                ? {
-                                                      type: filterState.type,
-                                                      value: nextValue,
-                                                      field: condition,
-                                                  }
-                                                : undefined,
-                                        );
-                                    }}
-                                />
-                            </div>
-                        );
-                    })}
-                </form>
+                <DTableFiltersPanel table={table} />
             </PopoverContent>
         </Popover>
+    );
+}
+
+function DTableFiltersPanel<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
+    const rowKey = useRef(0);
+
+    const columns = (table.getAllLeafColumns?.() ?? []).filter((column) => column.getCanFilter?.());
+
+    const inferType = (columnId: string): DTableFilterValueType => {
+        const sampleRow = table.getCoreRowModel().flatRows.find((row) => row.getValue(columnId) != null);
+        const sample = sampleRow?.getValue(columnId);
+        return sample instanceof Date
+            ? "date"
+            : typeof sample === "number"
+              ? "float"
+              : typeof sample === "bigint"
+                ? "int"
+                : typeof sample === "boolean"
+                  ? "boolean"
+                  : "string";
+    };
+
+    // Rows are the local source of truth while the popover is open and are
+    // re-initialized from the filter state whenever the panel mounts.
+    const [rows, setRows] = useState<DTableFilterRowState[]>(() => {
+        const initial: DTableFilterRowState[] = [];
+        for (const columnFilter of table.state.columnFilters ?? []) {
+            const column = columns.find((item) => item.id === columnFilter.id);
+            if (!column || columnFilter.value == null) continue;
+            const filterValues = Array.isArray(columnFilter.value)
+                ? columnFilter.value
+                : [columnFilter.value];
+            for (const filterValue of filterValues) {
+                if (filterValue == null) continue;
+                if (typeof filterValue === "object" && filterValue !== null && "type" in filterValue) {
+                    initial.push({
+                        key: rowKey.current++,
+                        columnId: column.id,
+                        type: ((filterValue as { type?: string }).type ??
+                            "string") as DTableFilterValueType,
+                        condition: (filterValue as { field?: DTableFilterCondition }).field ?? "equals",
+                        value: String((filterValue as { value?: string }).value ?? ""),
+                    });
+                } else {
+                    // Plain filter values behave as a case-insensitive includes.
+                    initial.push({
+                        key: rowKey.current++,
+                        columnId: column.id,
+                        type: inferType(column.id),
+                        condition: "includes",
+                        value: String(filterValue),
+                    });
+                }
+            }
+        }
+        return initial;
+    });
+
+    const syncColumn = (columnId: string, nextRows: DTableFilterRowState[]) => {
+        const column = columns.find((item) => item.id === columnId);
+        if (!column) return;
+        const filterValues = nextRows
+            .filter((row) => row.columnId === columnId && row.value)
+            .map((row) => ({ type: row.type, value: row.value, field: row.condition }));
+        column.setFilterValue?.(
+            filterValues.length === 0
+                ? undefined
+                : filterValues.length === 1
+                  ? filterValues[0]
+                  : filterValues,
+        );
+    };
+
+    const updateRow = (key: number, changes: Partial<Omit<DTableFilterRowState, "key">>) => {
+        const current = rows.find((row) => row.key === key);
+        if (!current) return;
+        const next = { ...current, ...changes };
+        if (next.columnId !== current.columnId) next.type = inferType(next.columnId);
+        const nextRows = rows.map((row) => (row.key === key ? next : row));
+        setRows(nextRows);
+        syncColumn(current.columnId, nextRows);
+        if (next.columnId !== current.columnId) syncColumn(next.columnId, nextRows);
+    };
+
+    const removeRow = (key: number) => {
+        const current = rows.find((row) => row.key === key);
+        const nextRows = rows.filter((row) => row.key !== key);
+        setRows(nextRows);
+        if (current) syncColumn(current.columnId, nextRows);
+    };
+
+    const addRow = () => {
+        const column = columns[0];
+        if (!column) return;
+        setRows((previous) => [
+            ...previous,
+            {
+                key: rowKey.current++,
+                columnId: column.id,
+                type: inferType(column.id),
+                condition: "equals",
+                value: "",
+            },
+        ]);
+    };
+
+    const columnOptions = columns.map((column) => ({
+        id: column.id,
+        label: typeof column.columnDef.header === "string" ? column.columnDef.header : column.id,
+    }));
+
+    return (
+        <form
+            aria-label="Column filters"
+            className="flex flex-col gap-2.5"
+            onSubmit={(event) => event.preventDefault()}
+        >
+            <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Filters</span>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Add filter"
+                    title="Add filter"
+                    onClick={addRow}
+                >
+                    <PlusIcon aria-hidden="true" />
+                </Button>
+            </div>
+            {rows.map((row) => (
+                <DTableFilterRow
+                    key={row.key}
+                    columnOptions={columnOptions}
+                    columnId={row.columnId}
+                    condition={row.condition}
+                    value={row.value}
+                    onColumnChange={(nextColumnId) => updateRow(row.key, { columnId: nextColumnId })}
+                    onConditionChange={(nextCondition) =>
+                        updateRow(row.key, { condition: nextCondition })
+                    }
+                    onValueChange={(nextValue) => updateRow(row.key, { value: nextValue })}
+                    onRemove={() => removeRow(row.key)}
+                />
+            ))}
+        </form>
     );
 }
 
@@ -519,7 +652,11 @@ function DTableFooter<TData extends RowData = any>({
         : table.getCanNextPage?.() ?? false;
 
     return (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <form
+            aria-label="Pagination"
+            className="flex flex-wrap items-center justify-end gap-2"
+            onSubmit={(event) => event.preventDefault()}
+        >
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 Rows per page
                 {fixedPageSize ? (
@@ -573,7 +710,7 @@ function DTableFooter<TData extends RowData = any>({
             >
                 <ChevronRightIcon aria-hidden="true" />
             </Button>
-        </div>
+        </form>
     );
 }
 
