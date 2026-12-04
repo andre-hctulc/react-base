@@ -44,12 +44,7 @@ import {
     Columns3Icon,
     LucideFilter,
 } from "lucide-react";
-import {
-    compileFieldFilterRegex,
-    FieldFilter,
-    type FieldFilterFormData,
-    type FieldFilterValueType,
-} from "./field-filter.js";
+import { Input } from "@/components/ui/input.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
 
@@ -76,9 +71,46 @@ export const dtableFeatures = tableFeatures({
 
 export type DTableFeatures = typeof dtableBaseFeatures;
 
+const dtableFilterConditions = [
+    "equals",
+    "gt",
+    "gte",
+    "lt",
+    "lte",
+    "startsWith",
+    "endsWith",
+    "includes",
+    "regex",
+] as const;
+
+export type DTableFilterCondition = (typeof dtableFilterConditions)[number];
+
+const dtableFilterConditionLabels: Record<DTableFilterCondition, string> = {
+    equals: "equals",
+    gt: ">",
+    gte: ">=",
+    lt: "<",
+    lte: "<=",
+    startsWith: "starts with",
+    endsWith: "ends with",
+    includes: "includes",
+    regex: "regex",
+};
+
+export type DTableFilterValueType = "infer" | "string" | "int" | "float" | "date" | "boolean";
+
+function compileDTableFilterRegex(value: string): RegExp | SyntaxError {
+    try {
+        return new RegExp(value, "i");
+    } catch (error) {
+        if (error instanceof SyntaxError) return error;
+        throw error;
+    }
+}
+
 type ResolvedDTableFilter =
     | { kind: "text"; value: string }
-    | { kind: "condition"; field: keyof FieldFilterFormData; type: string; value: string; regex?: RegExp }
+    | { kind: "condition"; field: DTableFilterCondition; type: string; value: string; regex?: RegExp }
     | { kind: "invalid" };
 
 const dtableFilter = constructFilterFn({
@@ -104,21 +136,21 @@ const dtableFilter = constructFilterFn({
 
         const field = "field" in filter ? filter.field : "equals";
         if (
-            field !== "equals" && field !== "gt" && field !== "lt" && field !== "gte" &&
-            field !== "lte" && field !== "startsWith" && field !== "endsWith" &&
-            field !== "includes" && field !== "regex"
+            typeof field !== "string" ||
+            !dtableFilterConditions.includes(field as DTableFilterCondition)
         ) {
             console.error("DTable received an unsupported field filter condition.");
             return { kind: "invalid" };
         }
+        const condition = field as DTableFilterCondition;
 
-        const regex = field === "regex" ? compileFieldFilterRegex(filter.value) : undefined;
+        const regex = condition === "regex" ? compileDTableFilterRegex(filter.value) : undefined;
         if (regex instanceof SyntaxError) {
             console.error("DTable received an invalid regular expression.", regex);
             return { kind: "invalid" };
         }
 
-        return { kind: "condition", field, type: filter.type, value: filter.value, regex };
+        return { kind: "condition", field: condition, type: filter.type, value: filter.value, regex };
     },
     autoRemove: (filter: unknown) =>
         filter == null || filter === "" ||
@@ -276,7 +308,9 @@ interface DTableFiltersProps<TData extends RowData = any> {
 }
 
 function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
-    const [open, setOpen] = useState(false);
+    const id = useId();
+    // Conditions chosen for columns that don't have an active filter value yet.
+    const [draftConditions, setDraftConditions] = useState<Record<string, DTableFilterCondition>>({});
 
     const filterableColumns = (table.getAllLeafColumns?.() ?? []).filter((column) =>
         column.getCanFilter?.(),
@@ -287,21 +321,27 @@ function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProp
     }
 
     return (
-        <div className="flex flex-row gap-3">
-            <div className="flex flex-wrap justify-end gap-3 grow">
-                {open &&
-                    filterableColumns.map((column) => {
+        <Popover>
+            <PopoverTrigger
+                render={<Button type="button" size="icon" variant="outline" aria-label="Filters" />}
+            >
+                <LucideFilter />
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-96 max-w-[90vw]">
+                <form
+                    aria-label="Column filters"
+                    className="flex flex-col gap-2.5"
+                    onSubmit={(event) => event.preventDefault()}
+                >
+                    {filterableColumns.map((column, index) => {
                         const label =
                             typeof column.columnDef.header === "string" ? column.columnDef.header : column.id;
-                        const filterMode = ((
-                            column.columnDef as { meta?: { filterMode?: "simple" | "advanced" } }
-                        ).meta?.filterMode ?? "simple") as "simple" | "advanced";
                         const filterValue = column.getFilterValue?.();
                         const sampleRow = table.getCoreRowModel().flatRows.find(
                             (row) => row.getValue(column.id) != null,
                         );
                         const sample = sampleRow?.getValue(column.id);
-                        const inferredType: FieldFilterValueType = sample instanceof Date
+                        const inferredType: DTableFilterValueType = sample instanceof Date
                             ? "date"
                             : typeof sample === "number"
                               ? "float"
@@ -311,65 +351,91 @@ function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProp
                                   ? "boolean"
                                   : "string";
                         const filterState: {
-                            type: FieldFilterValueType;
+                            type: DTableFilterValueType;
                             value: string;
-                            field: keyof FieldFilterFormData;
+                            field: DTableFilterCondition | undefined;
                         } =
                             typeof filterValue === "object" && filterValue !== null && "type" in filterValue
                                 ? {
                                       type: ((filterValue as { type?: string }).type ??
-                                          "string") as FieldFilterValueType,
+                                          "string") as DTableFilterValueType,
                                       value: String((filterValue as { value?: string }).value ?? ""),
-                                      field:
-                                          (filterValue as { field?: keyof FieldFilterFormData }).field ??
+                                      field: (filterValue as { field?: DTableFilterCondition }).field ??
                                           "equals",
                                   }
                                 : {
                                       type: inferredType,
                                       value: filterValue == null ? "" : String(filterValue),
-                                      field: "equals",
+                                      field: undefined,
                                   };
+                        const condition =
+                            filterState.field ?? draftConditions[column.id] ?? "equals";
 
                         return (
-                            <FieldFilter
+                            <div
                                 key={column.id}
-                                label={label}
-                                type={filterState.type}
-                                value={filterState.value}
-                                filterField={filterState.field}
-                                showTypeSelector={filterMode === "advanced"}
-                                onTypeChange={(nextType: string) =>
-                                    column.setFilterValue?.({
-                                        type: nextType as FieldFilterValueType,
-                                        value: filterState.value,
-                                        field: filterState.field,
-                                    })
-                                }
-                                onValueChange={(nextValue, field) =>
-                                    column.setFilterValue?.(
-                                        nextValue
-                                            ? { type: filterState.type, value: nextValue, field }
-                                            : undefined,
-                                    )
-                                }
-                            />
+                                className="grid grid-cols-[1fr_auto_1fr] items-center gap-2"
+                            >
+                                <label
+                                    htmlFor={`${id}-${index}`}
+                                    className="truncate text-sm"
+                                    title={label}
+                                >
+                                    {label}
+                                </label>
+                                <NativeSelect
+                                    size="sm"
+                                    aria-label={`${label} filter condition`}
+                                    value={condition}
+                                    onChange={(event) => {
+                                        const nextCondition = event.target
+                                            .value as DTableFilterCondition;
+                                        setDraftConditions((previous) => ({
+                                            ...previous,
+                                            [column.id]: nextCondition,
+                                        }));
+                                        if (filterState.value) {
+                                            column.setFilterValue?.({
+                                                type: filterState.type,
+                                                value: filterState.value,
+                                                field: nextCondition,
+                                            });
+                                        }
+                                    }}
+                                >
+                                    {dtableFilterConditions.map((filterCondition) => (
+                                        <NativeSelectOption
+                                            key={filterCondition}
+                                            value={filterCondition}
+                                        >
+                                            {dtableFilterConditionLabels[filterCondition]}
+                                        </NativeSelectOption>
+                                    ))}
+                                </NativeSelect>
+                                <Input
+                                    id={`${id}-${index}`}
+                                    className="h-8"
+                                    placeholder="Value"
+                                    value={filterState.value}
+                                    onChange={(event) => {
+                                        const nextValue = event.target.value;
+                                        column.setFilterValue?.(
+                                            nextValue
+                                                ? {
+                                                      type: filterState.type,
+                                                      value: nextValue,
+                                                      field: condition,
+                                                  }
+                                                : undefined,
+                                        );
+                                    }}
+                                />
+                            </div>
                         );
                     })}
-            </div>
-            <div>
-                <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    aria-label="Filters"
-                    aria-pressed={open}
-                    onClick={() => setOpen((previous) => !previous)}
-                    className="aria-pressed:bg-muted"
-                >
-                    <LucideFilter className="group-aria-pressed/button:fill-foreground" />
-                </Button>
-            </div>
-        </div>
+                </form>
+            </PopoverContent>
+        </Popover>
     );
 }
 

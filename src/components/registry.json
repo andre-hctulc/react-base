@@ -492,19 +492,6 @@
             ]
         },
         {
-            "name": "field-filter",
-            "type": "registry:ui",
-            "title": "FieldFilter",
-            "description": "Advanced field filter with typed filter operators and a compact popover trigger.",
-            "registryDependencies": ["button", "input", "textarea", "field", "popover"],
-            "files": [
-                {
-                    "path": "field-filter.tsx",
-                    "type": "registry:ui"
-                }
-            ]
-        },
-        {
             "name": "dtable",
             "type": "registry:ui",
             "title": "DTable",
@@ -517,7 +504,7 @@
                 "button",
                 "checkbox",
                 "popover",
-                "andre-hctulc/react-base/field-filter"
+                "input"
             ],
             "dependencies": ["@tanstack/react-table"],
             "files": [

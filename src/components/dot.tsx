@@ -30,7 +30,10 @@ const dotVariants = cva("rounded-full shrink-0", {
             "4xl": "size-16",
         },
     },
-    defaultVariants: { color: "gray", size: "md" },
+    defaultVariants: {
+        color: "gray",
+        size: "md",
+    },
 });
 
 export type DotColor = NonNullable<VariantProps<typeof dotVariants>["color"]>;
