@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export interface ControllableStateOptions<T> {
+export interface ControllableStateOptions {
     readOnly?: boolean;
 }
 
@@ -12,7 +12,7 @@ export function useControllableState<T>(
     controlledValue: T | undefined,
     defaultValue: T,
     onChange?: (newValue: T) => void,
-    options?: ControllableStateOptions<T>,
+    options?: ControllableStateOptions,
 ): [T, ControllableStateDispatch<T>] {
     const [state, setState] = useState(defaultValue);
     const onChangeRef = useRef(onChange);
