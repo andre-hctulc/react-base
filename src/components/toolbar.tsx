@@ -158,3 +158,14 @@ export const Toolbar: FC<ToolbarProps> = ({
         </Render>
     );
 };
+
+interface ToolbarSeparatorProps extends ComponentProps<"div"> {}
+
+export const ToolbarSeparator: FC<ToolbarSeparatorProps> = ({ className, ...props }) => {
+    return (
+        <div
+            className={cn("my-1 mx-0.5 shrink-0 self-stretch border-l border-border", className)}
+            {...props}
+        />
+    );
+};
