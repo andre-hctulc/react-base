@@ -9,7 +9,7 @@ export function useControllableState<T>(
     defaultValue: T,
     onChange?: (newValue: T) => void,
     options?: ControllableStateOptions<T>,
-): [T, (newValue: T) => void] {
+): [T, (newValue: T | ((prev: T) => T)) => void] {
     const [state, setState] = useState(defaultValue);
     const onChangeRef = useRef(onChange);
     const readOnly = !!options?.readOnly;
@@ -18,16 +18,17 @@ export function useControllableState<T>(
     const value = isControlled ? controlledValue : state;
 
     const setValue = useCallback(
-        (newValue: T) => {
+        (newValue: T | ((prev: T) => T)) => {
             if (readOnly) {
                 return;
             }
+            const newVal = typeof newValue === "function" ? (newValue as (prev: T) => T)(value) : newValue;
             if (!isControlled) {
-                setState(newValue);
+                setState(newVal);
             }
-            onChangeRef.current?.(newValue);
+            onChangeRef.current?.(newVal);
         },
-        [isControlled, readOnly],
+        [isControlled, readOnly, value],
     );
 
     useEffect(() => {
