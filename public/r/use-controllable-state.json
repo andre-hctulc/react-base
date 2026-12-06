@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-controllable-state",
+  "title": "useControllableState",
+  "description": "Manages a state that can be controlled or uncontrolled.",
+  "files": [
+    {
+      "path": "src/hooks/use-controllable-state.ts",
+      "content": "import { useState } from \"react\";\n\nexport function useControllableState<T>(\n    controlledValue: T | undefined,\n    defaultValue: T,\n    onChange?: (newValue: T) => void,\n): [T, (newValue: T) => void] {\n    const [state, setState] = useState(defaultValue);\n    const isControlled = controlledValue !== undefined;\n    const value = isControlled ? controlledValue : state;\n    const setValue = (newValue: T) => {\n        if (!isControlled) {\n            setState(newValue);\n        }\n        if (onChange) {\n            onChange(newValue);\n        }\n    };\n    return [value, setValue];\n}\n",
+      "type": "registry:hook"
+    }
+  ],
+  "type": "registry:hook"
+}

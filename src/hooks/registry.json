@@ -74,6 +74,18 @@
             ]
         },
         {
+            "name": "use-controllable-state",
+            "type": "registry:hook",
+            "title": "useControllableState",
+            "description": "Manages a state that can be controlled or uncontrolled.",
+            "files": [
+                {
+                    "path": "use-controllable-state.ts",
+                    "type": "registry:hook"
+                }
+            ]
+        },
+        {
             "name": "use-window-event",
             "type": "registry:hook",
             "title": "useWindowEvent",
