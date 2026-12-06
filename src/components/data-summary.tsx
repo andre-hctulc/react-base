@@ -34,7 +34,7 @@ type MatchKeyFn = (key: string, value: any) => boolean;
 type MatchItem = string | RegExp | MatchKeyFn;
 
 interface DataSummaryProps extends ComponentProps<"div"> {
-    data: object;
+    data: unknown;
     renderValue?: (key: string, value: unknown) => ReactNode;
     /**
      * Render nested objects and arrays as JSON instead of a string representation.
@@ -64,6 +64,7 @@ export const DataSummary: FC<DataSummaryProps> = ({
     deepRender,
     ...props
 }) => {
+    const obj = typeof data === "object" && data !== null && !Array.isArray(data) ? data : { value: data };
     const resolvedLabelWidth = typeof labelWidth === "number" ? `${labelWidth}px` : labelWidth;
 
     const matches = (key: string, value: any, matchItems?: MatchItem[]): boolean => {
@@ -84,7 +85,7 @@ export const DataSummary: FC<DataSummaryProps> = ({
         return false;
     };
 
-    const entries = Object.entries(data).filter(([key, value]) => {
+    const entries = Object.entries(obj).filter(([key, value]) => {
         if (includeKeys) {
             return matches(key, value, includeKeys);
         }
