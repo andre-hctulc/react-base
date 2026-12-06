@@ -4,7 +4,9 @@ export interface ControllableStateOptions<T> {
     readOnly?: boolean;
 }
 
-export type ControllableStateDispatch<T> = (newValue: T | ((prevState: T) => T)) => void;
+export type ControllableStateAction<T> = T | ((prevState: T) => T);
+
+export type ControllableStateDispatch<T> = (newValue: ControllableStateAction<T>) => void;
 
 export function useControllableState<T>(
     controlledValue: T | undefined,
@@ -20,7 +22,7 @@ export function useControllableState<T>(
     const value = isControlled ? controlledValue : state;
 
     const setValue = useCallback(
-        (newValue: T | ((prev: T) => T)) => {
+        (newValue: ControllableStateAction<T>) => {
             if (readOnly) {
                 return;
             }
