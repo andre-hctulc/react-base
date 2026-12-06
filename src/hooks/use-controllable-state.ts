@@ -4,12 +4,14 @@ export interface ControllableStateOptions<T> {
     readOnly?: boolean;
 }
 
+export type ControllableStateDispatch<T> = (newValue: T | ((prevState: T) => T)) => void;
+
 export function useControllableState<T>(
     controlledValue: T | undefined,
     defaultValue: T,
     onChange?: (newValue: T) => void,
     options?: ControllableStateOptions<T>,
-): [T, (newValue: T | ((prev: T) => T)) => void] {
+): [T, ControllableStateDispatch<T>] {
     const [state, setState] = useState(defaultValue);
     const onChangeRef = useRef(onChange);
     const readOnly = !!options?.readOnly;
