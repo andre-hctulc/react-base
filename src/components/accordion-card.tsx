@@ -70,7 +70,7 @@ export const AccordionCard: FC<AccordionCardProps> = ({
                     ) : (
                         <AccordionStaticHeader>
                             <Render render={renderTrigger}>
-                                <AccordionTitle>{title}</AccordionTitle>
+                                <AccordionTitle className="text-sm">{title}</AccordionTitle>
                             </Render>
                         </AccordionStaticHeader>
                     ))}
@@ -125,7 +125,7 @@ export const FormCard: FC<FormCardProps> = ({
             collapsible={collapsible}
             keepMounted={keepMounted}
             render={<fieldset />}
-            renderTrigger={<legend />}
+            renderTrigger={<legend className="text-sm" />}
             {...props}
             triggerProps={{ nativeButton: false, className: "cursor-pointer", ...props.triggerProps }}
         >
