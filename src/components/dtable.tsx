@@ -15,7 +15,9 @@ import {
     type OnChangeFn,
     type PaginationState,
     rowPaginationFeature,
+    rowSelectionFeature,
     type RowData,
+    type RowSelectionState,
     type SortingState,
     rowSortingFeature,
     sortFn_alphanumeric,
@@ -55,6 +57,7 @@ const dtableBaseFeatures = tableFeatures({
     columnSizingFeature,
     columnVisibilityFeature,
     rowPaginationFeature,
+    rowSelectionFeature,
     rowSortingFeature,
 });
 
@@ -265,6 +268,13 @@ export interface DTableProps<TData extends RowData = any> extends ComponentProps
     columnVisibility?: ColumnVisibilityState;
     onColumnVisibilityChange?: OnChangeFn<ColumnVisibilityState>;
     defaultColumnVisibility?: ColumnVisibilityState;
+    /** Show row-selection checkboxes. */
+    selectable?: boolean;
+    /** Controlled row selection; pair with onRowSelectionChange. */
+    rowSelection?: RowSelectionState;
+    onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+    /** Initial row selection for an uncontrolled table. */
+    defaultRowSelection?: RowSelectionState;
     /** Hide filtering controls without disabling filtering. */
     disableFilter?: boolean;
     /** Hide sorting controls without disabling sorting. */
@@ -278,13 +288,36 @@ export interface DTableProps<TData extends RowData = any> extends ComponentProps
 interface DTableHeaderProps<TData extends RowData = any> {
     table: ReactTable<DTableFeatures, TData>;
     sortDisabled?: boolean;
+    selectable?: boolean;
 }
 
-function DTableHeader<TData extends RowData = any>({ table, sortDisabled }: DTableHeaderProps<TData>) {
+function DTableHeader<TData extends RowData = any>({
+    table,
+    sortDisabled,
+    selectable,
+}: DTableHeaderProps<TData>) {
+    const allPageRowsSelected = table.getIsAllPageRowsSelected?.() ?? false;
+    const somePageRowsSelected = table.getIsSomePageRowsSelected?.() ?? false;
+
     return (
         <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>
+                    {selectable && (
+                        headerGroup.depth === 0 ? (
+                            <TableHead className="w-10">
+                                <Checkbox
+                                    aria-label="Select all rows on this page"
+                                    checked={allPageRowsSelected}
+                                    indeterminate={somePageRowsSelected && !allPageRowsSelected}
+                                    disabled={!table.getRowModel().rows.some((row) => row.getCanSelect?.() !== false)}
+                                    onCheckedChange={(checked) => table.toggleAllPageRowsSelected?.(checked === true)}
+                                />
+                            </TableHead>
+                        ) : (
+                            <TableHead aria-hidden="true" />
+                        )
+                    )}
                     {headerGroup.headers.map((header) => {
                         const column = header.column;
                         const headerContent = <table.FlexRender header={header} />;
@@ -742,6 +775,10 @@ export function DTable<TData extends RowData = any>({
     columnVisibility,
     onColumnVisibilityChange,
     defaultColumnVisibility,
+    selectable = false,
+    rowSelection,
+    onRowSelectionChange,
+    defaultRowSelection,
     disableFilter,
     sortDisabled,
     disableColumnSelector,
@@ -819,6 +856,7 @@ export function DTable<TData extends RowData = any>({
                 ...(defaultColumnFilters !== undefined && { columnFilters: defaultColumnFilters }),
                 ...(defaultSorting !== undefined && { sorting: defaultSorting }),
                 ...(defaultColumnVisibility !== undefined && { columnVisibility: defaultColumnVisibility }),
+                ...(defaultRowSelection !== undefined && { rowSelection: defaultRowSelection }),
             },
             state: {
                 ...options?.state,
@@ -828,6 +866,7 @@ export function DTable<TData extends RowData = any>({
                 ...(columnFilters !== undefined && { columnFilters }),
                 ...(sorting !== undefined && { sorting }),
                 ...(columnVisibility !== undefined && { columnVisibility }),
+                ...(rowSelection !== undefined && { rowSelection }),
             },
             ...(managePageSize
                 ? { onPaginationChange: handlePaginationChange }
@@ -835,6 +874,7 @@ export function DTable<TData extends RowData = any>({
             ...(onColumnFiltersChange && { onColumnFiltersChange }),
             ...(onSortingChange && { onSortingChange }),
             ...(onColumnVisibilityChange && { onColumnVisibilityChange }),
+            ...(onRowSelectionChange && { onRowSelectionChange }),
         },
         selector,
     );
@@ -852,7 +892,7 @@ export function DTable<TData extends RowData = any>({
 
     const rowModel = paginationEnabled ? table.getRowModel() : table.getPrePaginatedRowModel();
     const manualPagination = (table.options as { manualPagination?: boolean }).manualPagination;
-    const visibleColumnCount = Math.max(1, table.getVisibleLeafColumns().length);
+    const emptyColSpan = Math.max(1, table.getVisibleLeafColumns().length + Number(selectable));
 
     return (
         <div className={cn("space-y-3", className)} {...props}>
@@ -864,15 +904,25 @@ export function DTable<TData extends RowData = any>({
             )}
             <div className="overflow-auto rounded border">
                 <Table>
-                    <DTableHeader table={table} sortDisabled={sortDisabled} />
+                    <DTableHeader table={table} sortDisabled={sortDisabled} selectable={selectable} />
                     <TableBody>
                         {error ? (
                             <TableRow>
-                                <TableCell colSpan={visibleColumnCount}>{error}</TableCell>
+                                <TableCell colSpan={emptyColSpan}>{error}</TableCell>
                             </TableRow>
                         ) : rowModel.rows.length ? (
                             rowModel.rows.map((row) => (
                                 <TableRow key={row.id}>
+                                    {selectable && (
+                                        <TableCell className="w-10">
+                                            <Checkbox
+                                                aria-label={`Select row ${row.index + 1}`}
+                                                checked={row.getIsSelected?.() ?? false}
+                                                disabled={row.getCanSelect?.() === false}
+                                                onCheckedChange={(checked) => row.toggleSelected?.(checked === true)}
+                                            />
+                                        </TableCell>
+                                    )}
                                     {row.getVisibleCells().map((cell) => (
                                         <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
                                             <table.FlexRender cell={cell} />
@@ -882,7 +932,7 @@ export function DTable<TData extends RowData = any>({
                             ))
                         ) : data ? (
                             <TableRow>
-                                <TableCell colSpan={visibleColumnCount}>
+                                <TableCell colSpan={emptyColSpan}>
                                     {typeof empty === "string" || !empty ? (
                                         <Empty>
                                             <EmptyHeader>
@@ -898,7 +948,7 @@ export function DTable<TData extends RowData = any>({
                             </TableRow>
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={visibleColumnCount}>
+                                <TableCell colSpan={emptyColSpan}>
                                     {loading || (
                                         <Empty>
                                             <Spinner className="size-8" />

@@ -11,6 +11,7 @@ import {
     type ColumnDef,
     type ColumnFiltersState,
     type PaginationState,
+    type RowSelectionState,
     type SortingState,
     type ColumnVisibilityState,
 } from "@tanstack/react-table";
@@ -127,6 +128,28 @@ const paginationData: Item[] = Array.from({ length: 12 }, (_, index) => ({
 /** A default page size enables uncontrolled pagination. */
 export const Pagination: Story = {
     render: () => <DTable columns={controlledColumns} data={paginationData} defaultPageSize={10} />,
+};
+
+const SelectableExample: FC = () => {
+    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+
+    return (
+        <div className="space-y-3">
+            <p>{Object.values(rowSelection).filter(Boolean).length} rows selected</p>
+            <DTable
+                columns={controlledColumns}
+                data={controlledData}
+                selectable
+                rowSelection={rowSelection}
+                onRowSelectionChange={setRowSelection}
+            />
+        </div>
+    );
+};
+
+/** Row selection is opt-in and can be controlled externally. */
+export const Selectable: Story = {
+    render: () => <SelectableExample />,
 };
 
 const selectorColumns: ColumnDef<DTableFeatures, Item>[] = [
