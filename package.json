@@ -8,16 +8,16 @@
     "repository": "https://github.com/andre-hctulc/react-base.git",
     "scripts": {
         "build:registry": "./node_modules/.bin/shadcn build",
-        "tc": "tsc --noEmit -p tsconfig.build.json",
-        "tc:watch": "tsc --watch --noEmit -p tsconfig.build.json",
+        "tc": "tsc --noEmit -p tsconfig.json",
+        "tc:watch": "tsc --watch --noEmit -p tsconfig.json",
         "prebuild": "rm -rf dist",
-        "build": "npm run build:ts && npm run build:registry",
-        "prepack": "npm run build",
-        "build:ts": "tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
-        "lint": "npx eslint src",
-        "demo": "npx serve -s ./demo-build -p 3065",
+        "build": "pnpm compile && pnpm build:registry",
+        "prepack": "pnpm build",
+        "compile": "tsc -p tsconfig.json && tsc-alias -p tsconfig.json",
+        "lint": "eslint src",
+        "demo": "pnpx serve -s ./demo-build -p 3065",
         "demo:prepare": "node --loader ts-node/esm scripts/build-comp-demos.ts",
-        "theme:css": "node scripts/build-registry-theme-css.mjs",
+        "theme:css": "node scripts/build-storybook-registry-theme-css.mjs",
         "storybook": "pnpm theme:css && storybook dev -p 6006",
         "storybook:build": "pnpm theme:css && storybook build",
         "storybook:tc": "tsc --noEmit"
@@ -29,11 +29,9 @@
         "./util": "./dist/util/index.js",
         "./components": "./dist/components/index.js"
     },
-    "dependencies": {
-        "class-variance-authority": "^0.7.1",
-        "clsx": "^2.1.1"
-    },
     "devDependencies": {
+        "class-variance-authority": "^0.7.1",
+        "clsx": "^2.1.1",
         "@base-ui/react": "^1.6.0",
         "@chromatic-com/storybook": "^3.2.6",
         "@dre44/form-data-parser": "^0.27.0",
