@@ -835,7 +835,8 @@
       "title": "EmptyText",
       "description": "Empty state with optional icon and title.",
       "registryDependencies": [
-        "empty"
+        "empty",
+        "spinner"
       ],
       "files": [
         {

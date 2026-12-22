@@ -372,7 +372,7 @@
             "type": "registry:ui",
             "title": "EmptyText",
             "description": "Empty state with optional icon and title.",
-            "registryDependencies": ["empty"],
+            "registryDependencies": ["empty", "spinner"],
             "files": [
                 {
                     "path": "empty-text.tsx",
