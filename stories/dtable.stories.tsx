@@ -1,5 +1,6 @@
 import { useState, type FC } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "@storybook/test";
 import {
     createFilteredRowModel,
     createSortedRowModel,
@@ -149,7 +150,65 @@ const SelectableExample: FC = () => {
 
 /** Row selection is opt-in and can be controlled externally. */
 export const Selectable: Story = {
-    render: () => <SelectableExample />,
+    render: () => (
+        <div style={{ minWidth: 960 }}>
+            <SelectableExample />
+        </div>
+    ),
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        for (const checkbox of canvas.getAllByRole("checkbox")) {
+            await expect(checkbox.closest("th, td")!.getBoundingClientRect().width).toBe(40);
+        }
+    },
+};
+
+/** Selection stays at the start by default. Pin data columns by their TanStack IDs. */
+export const StickyColumns: Story = {
+    render: () => (
+        <div className="w-96">
+            <DTable
+                selectable
+                data={controlledData}
+                columns={[
+                    { accessorKey: "name", header: "Name" },
+                    {
+                        id: "details",
+                        header: "Details",
+                        cell: () => <div className="w-150">Details</div>,
+                    },
+                    { accessorKey: "status", header: "Status" },
+                ]}
+                options={{
+                    initialState: {
+                        columnSizing: { select: 56 },
+                        columnPinning: { start: ["name"], end: ["status"] },
+                    },
+                }}
+            />
+        </div>
+    ),
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const scroller = canvas.getByRole("table").parentElement!;
+        const [selectAll, firstRow] = canvas.getAllByRole("checkbox");
+        const name = canvas.getByText("Audit trail");
+        const status = canvas.getAllByText("Ready")[0];
+        const details = canvas.getByRole("columnheader", { name: /Details/ });
+        const positions = () => [selectAll, firstRow, name, status].map((el) => el.getBoundingClientRect().x);
+        const before = positions();
+        const detailsX = details.getBoundingClientRect().x;
+        scroller.scrollLeft = 200;
+        await expect(details.getBoundingClientRect().x).toBeLessThan(detailsX);
+        await expect(positions()).toEqual(before);
+        const selectionCell = firstRow.closest("td")!.getBoundingClientRect();
+        await expect(selectionCell.width).toBe(56);
+        await expect(name.getBoundingClientRect().left).toBe(selectionCell.right);
+        await userEvent.click(firstRow);
+        await expect(firstRow).toBeChecked();
+        await userEvent.click(selectAll);
+        await expect(selectAll).toBeChecked();
+    },
 };
 
 const selectorColumns: ColumnDef<DTableFeatures, Item>[] = [
@@ -197,6 +256,20 @@ const ControlledVisibilityExample: FC = () => {
 /** Page size and column visibility can be controlled independently. */
 export const ControlledVisibility: Story = {
     render: () => <ControlledVisibilityExample />,
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const page = within(canvasElement.ownerDocument.body);
+        await userEvent.click(canvas.getByRole("button", { name: "Columns" }));
+        const status = await page.findByRole("menuitemcheckbox", { name: "Status" });
+        await expect(page.queryByRole("menuitemcheckbox", { name: "Actions" })).toBeNull();
+        await userEvent.click(status);
+        await expect(status).not.toBeChecked();
+        await expect(canvas.queryByText("Status")).toBeNull();
+        await userEvent.click(status);
+        await expect(status).toBeChecked();
+        await userEvent.keyboard("{Escape}");
+        await expect(canvas.getByRole("columnheader", { name: /Status/ })).toBeVisible();
+    },
 };
 
 /** Default-prefixed props initialize uncontrolled table state. */

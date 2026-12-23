@@ -1,9 +1,11 @@
 "use client";
 
 import {
+    type Column,
     type ColumnDef,
     type ColumnFiltersState,
     columnFilteringFeature,
+    columnPinningFeature,
     columnSizingFeature,
     columnVisibilityFeature,
     constructFilterFn,
@@ -31,7 +33,14 @@ import {
     useTable,
 } from "@tanstack/react-table";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table.js";
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type ReactNode } from "react";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ComponentProps,
+    type ReactNode,
+} from "react";
 import { Empty, EmptyHeader, EmptyDescription } from "@/components/ui/empty.js";
 import { cn } from "@/lib/utils.js";
 import { Spinner } from "@/components/ui/spinner.js";
@@ -50,10 +59,17 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input.js";
 import { Checkbox } from "@/components/ui/checkbox.js";
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu.js";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
 
 const dtableBaseFeatures = tableFeatures({
     columnFilteringFeature,
+    columnPinningFeature,
     columnSizingFeature,
     columnVisibilityFeature,
     rowPaginationFeature,
@@ -126,25 +142,29 @@ function resolveSingleDTableFilter(filter: unknown): ResolvedDTableFilter {
     }
 
     if (
-        typeof filter !== "object" || filter === null || !("type" in filter) ||
-        !("value" in filter) || typeof filter.value !== "string"
+        typeof filter !== "object" ||
+        filter === null ||
+        !("type" in filter) ||
+        !("value" in filter) ||
+        typeof filter.value !== "string"
     ) {
         console.error("DTable received an invalid field filter.");
         return { kind: "invalid" };
     }
     if (
-        filter.type !== "string" && filter.type !== "infer" && filter.type !== "int" &&
-        filter.type !== "float" && filter.type !== "date" && filter.type !== "boolean"
+        filter.type !== "string" &&
+        filter.type !== "infer" &&
+        filter.type !== "int" &&
+        filter.type !== "float" &&
+        filter.type !== "date" &&
+        filter.type !== "boolean"
     ) {
         console.error("DTable received an unsupported field filter type.");
         return { kind: "invalid" };
     }
 
     const field = "field" in filter ? filter.field : "equals";
-    if (
-        typeof field !== "string" ||
-        !dtableFilterConditions.includes(field as DTableFilterCondition)
-    ) {
+    if (typeof field !== "string" || !dtableFilterConditions.includes(field as DTableFilterCondition)) {
         console.error("DTable received an unsupported field filter condition.");
         return { kind: "invalid" };
     }
@@ -172,9 +192,12 @@ function matchDTableFilter(dataValue: unknown, filter: ResolvedDTableFilter): bo
     let left: string | number | bigint | boolean;
     let right: string | number | bigint | boolean;
     if (type === "date" || (type === "infer" && dataValue instanceof Date)) {
-        left = dataValue instanceof Date
-            ? dataValue.getTime()
-            : typeof dataValue === "number" ? dataValue : Date.parse(String(dataValue));
+        left =
+            dataValue instanceof Date
+                ? dataValue.getTime()
+                : typeof dataValue === "number"
+                  ? dataValue
+                  : Date.parse(String(dataValue));
         right = Date.parse(value);
         if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
     } else if ((type === "int" || type === "infer") && typeof dataValue === "bigint") {
@@ -183,7 +206,8 @@ function matchDTableFilter(dataValue: unknown, filter: ResolvedDTableFilter): bo
         right = BigInt(value);
     } else if (type === "int" || type === "float" || (type === "infer" && typeof dataValue === "number")) {
         if (
-            value.trim() === "" || (typeof dataValue !== "number" && typeof dataValue !== "string") ||
+            value.trim() === "" ||
+            (typeof dataValue !== "number" && typeof dataValue !== "string") ||
             (typeof dataValue === "string" && dataValue.trim() === "")
         ) {
             return false;
@@ -201,11 +225,16 @@ function matchDTableFilter(dataValue: unknown, filter: ResolvedDTableFilter): bo
     }
 
     switch (field) {
-        case "equals": return left === right;
-        case "gt": return left > right;
-        case "lt": return left < right;
-        case "gte": return left >= right;
-        case "lte": return left <= right;
+        case "equals":
+            return left === right;
+        case "gt":
+            return left > right;
+        case "lt":
+            return left < right;
+        case "gte":
+            return left >= right;
+        case "lte":
+            return left <= right;
     }
 }
 
@@ -215,10 +244,15 @@ const dtableFilter = constructFilterFn({
             ? { kind: "and", filters: filter.map(resolveSingleDTableFilter) }
             : resolveSingleDTableFilter(filter),
     autoRemove: (filter: unknown) =>
-        filter == null || filter === "" ||
+        filter == null ||
+        filter === "" ||
         (Array.isArray(filter) && filter.length === 0) ||
-        (typeof filter === "object" && filter !== null && !Array.isArray(filter) &&
-            "type" in filter && "value" in filter && filter.value === ""),
+        (typeof filter === "object" &&
+            filter !== null &&
+            !Array.isArray(filter) &&
+            "type" in filter &&
+            "value" in filter &&
+            filter.value === ""),
     filter: (dataValue: unknown, filter: ResolvedDTableFilterValue) =>
         filter.kind === "and"
             ? filter.filters.every((item) => matchDTableFilter(dataValue, item))
@@ -268,7 +302,7 @@ export interface DTableProps<TData extends RowData = any> extends ComponentProps
     columnVisibility?: ColumnVisibilityState;
     onColumnVisibilityChange?: OnChangeFn<ColumnVisibilityState>;
     defaultColumnVisibility?: ColumnVisibilityState;
-    /** Show row-selection checkboxes. */
+    /** Adds the "select" column (40px, pinned to start by default). Controlled pinning owns its placement. */
     selectable?: boolean;
     /** Controlled row selection; pair with onRowSelectionChange. */
     rowSelection?: RowSelectionState;
@@ -285,39 +319,71 @@ export interface DTableProps<TData extends RowData = any> extends ComponentProps
     showFilters?: boolean;
 }
 
+const selectionColumnId = "select";
+
+function createSelectionColumn<TData extends RowData>(): ColumnDef<DTableFeatures, TData> {
+    return {
+        id: selectionColumnId,
+        size: 40,
+        enableHiding: false,
+        enableSorting: false,
+        enableColumnFilter: false,
+        header: ({ table }) => {
+            const allSelected = table.getIsAllPageRowsSelected();
+            return (
+                <Checkbox
+                    aria-label="Select all rows on this page"
+                    checked={allSelected}
+                    indeterminate={!allSelected && table.getIsSomePageRowsSelected()}
+                    disabled={!table.getRowModel().rows.some((row) => row.getCanSelect())}
+                    onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked === true)}
+                />
+            );
+        },
+        cell: ({ row }) => (
+            <Checkbox
+                aria-label={`Select row ${row.index + 1}`}
+                checked={row.getIsSelected()}
+                disabled={!row.getCanSelect()}
+                onCheckedChange={(checked) => row.toggleSelected(checked === true)}
+            />
+        ),
+    };
+}
+
+function columnCellProps<TData extends RowData>(
+    column: Column<DTableFeatures, TData>,
+    width: number,
+) {
+    const side = column.table.options.enableColumnPinning !== false && column.getIsPinned?.();
+    if (!side && column.id !== selectionColumnId) return { style: { width } };
+
+    return {
+        className: side ? "sticky z-10 bg-background" : undefined,
+        style: {
+            // Let auto layout distribute surplus space to data columns, not the pinned offsets.
+            width: "0%",
+            minWidth: width,
+            maxWidth: width,
+            insetInlineStart: side === "start" ? column.getStart("start") : undefined,
+            insetInlineEnd: side === "end" ? column.getAfter("end") : undefined,
+        },
+    };
+}
+
 interface DTableHeaderProps<TData extends RowData = any> {
     table: ReactTable<DTableFeatures, TData>;
     sortDisabled?: boolean;
-    selectable?: boolean;
 }
 
 function DTableHeader<TData extends RowData = any>({
     table,
     sortDisabled,
-    selectable,
 }: DTableHeaderProps<TData>) {
-    const allPageRowsSelected = table.getIsAllPageRowsSelected?.() ?? false;
-    const somePageRowsSelected = table.getIsSomePageRowsSelected?.() ?? false;
-
     return (
         <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>
-                    {selectable && (
-                        headerGroup.depth === 0 ? (
-                            <TableHead className="w-10">
-                                <Checkbox
-                                    aria-label="Select all rows on this page"
-                                    checked={allPageRowsSelected}
-                                    indeterminate={somePageRowsSelected && !allPageRowsSelected}
-                                    disabled={!table.getRowModel().rows.some((row) => row.getCanSelect?.() !== false)}
-                                    onCheckedChange={(checked) => table.toggleAllPageRowsSelected?.(checked === true)}
-                                />
-                            </TableHead>
-                        ) : (
-                            <TableHead aria-hidden="true" />
-                        )
-                    )}
                     {headerGroup.headers.map((header) => {
                         const column = header.column;
                         const headerContent = <table.FlexRender header={header} />;
@@ -325,7 +391,7 @@ function DTableHeader<TData extends RowData = any>({
                         const sortDirection = column.getIsSorted?.();
 
                         return (
-                            <TableHead key={header.id} style={{ width: header.getSize() }}>
+                            <TableHead key={header.id} {...columnCellProps(column, header.getSize())}>
                                 {header.isPlaceholder ? null : canSort ? (
                                     <Button
                                         type="button"
@@ -437,9 +503,7 @@ interface DTableFilterRowState {
 }
 
 function DTableFilters<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
-    const filterableColumns = (table.getAllLeafColumns?.() ?? []).filter((column) =>
-        column.getCanFilter?.(),
-    );
+    const filterableColumns = (table.getAllLeafColumns?.() ?? []).filter((column) => column.getCanFilter?.());
 
     if (!filterableColumns.length) {
         return null;
@@ -494,8 +558,7 @@ function DTableFiltersPanel<TData extends RowData = any>({ table }: DTableFilter
                     initial.push({
                         key: rowKey.current++,
                         columnId: column.id,
-                        type: ((filterValue as { type?: string }).type ??
-                            "string") as DTableFilterValueType,
+                        type: ((filterValue as { type?: string }).type ?? "string") as DTableFilterValueType,
                         condition: (filterValue as { field?: DTableFilterCondition }).field ?? "equals",
                         value: String((filterValue as { value?: string }).value ?? ""),
                     });
@@ -594,9 +657,7 @@ function DTableFiltersPanel<TData extends RowData = any>({ table }: DTableFilter
                     condition={row.condition}
                     value={row.value}
                     onColumnChange={(nextColumnId) => updateRow(row.key, { columnId: nextColumnId })}
-                    onConditionChange={(nextCondition) =>
-                        updateRow(row.key, { condition: nextCondition })
-                    }
+                    onConditionChange={(nextCondition) => updateRow(row.key, { condition: nextCondition })}
                     onValueChange={(nextValue) => updateRow(row.key, { value: nextValue })}
                     onRemove={() => removeRow(row.key)}
                 />
@@ -606,48 +667,29 @@ function DTableFiltersPanel<TData extends RowData = any>({ table }: DTableFilter
 }
 
 function DTableColumnSelector<TData extends RowData = any>({ table }: DTableFiltersProps<TData>) {
-    const id = useId();
     const columns = table.getAllLeafColumns().filter((column) => column.accessorFn && column.getCanHide?.());
 
-    function handleChange(event: ChangeEvent<HTMLFormElement>) {
-        const target = event.target;
-        if (!(target instanceof HTMLInputElement) || target.name !== "column") return;
-        const column = columns.find((item) => item.id === target.value);
-        if (!column) {
-            console.error("DTable received an unexpected column visibility change:", target.value);
-            return;
-        }
-        column.toggleVisibility(target.checked);
-    }
-
     return (
-        <Popover>
-            <PopoverTrigger
-                render={<Button type="button" variant="outline" size="icon" aria-label="Columns" disabled={!columns.length} />}
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                disabled={!columns.length}
+                render={<Button type="button" variant="outline" size="icon" aria-label="Columns" />}
             >
                 <Columns3Icon />
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-48">
-                <form
-                    aria-label="Visible columns"
-                    className="flex flex-col gap-2.5"
-                    onChange={handleChange}
-                    onSubmit={(event) => event.preventDefault()}
-                >
-                    {columns.map((column, index) => (
-                        <label key={column.id} htmlFor={`${id}-${index}`} className="flex items-center gap-2 text-sm">
-                            <Checkbox
-                                id={`${id}-${index}`}
-                                name="column"
-                                value={column.id}
-                                checked={column.getIsVisible()}
-                            />
-                            {typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}
-                        </label>
-                    ))}
-                </form>
-            </PopoverContent>
-        </Popover>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48" aria-label="Visible columns">
+                {columns.map((column) => (
+                    <DropdownMenuCheckboxItem
+                        key={column.id}
+                        checked={column.getIsVisible()}
+                        onCheckedChange={(checked) => column.toggleVisibility(checked)}
+                        closeOnClick={false}
+                    >
+                        {typeof column.columnDef.header === "string" ? column.columnDef.header : column.id}
+                    </DropdownMenuCheckboxItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -677,12 +719,14 @@ function DTableFooter<TData extends RowData = any>({
 
     const pageCount = table.getPageCount?.();
     const canGoPrevious = table.getCanPreviousPage?.() ?? false;
-    const hasKnownTotal = table.options.pageCount !== undefined
-        ? table.options.pageCount !== -1
-        : table.options.rowCount !== undefined;
-    const canGoNext = manualPagination && !hasKnownTotal
-        ? dataLength >= pagination.pageSize
-        : table.getCanNextPage?.() ?? false;
+    const hasKnownTotal =
+        table.options.pageCount !== undefined
+            ? table.options.pageCount !== -1
+            : table.options.rowCount !== undefined;
+    const canGoNext =
+        manualPagination && !hasKnownTotal
+            ? dataLength >= pagination.pageSize
+            : (table.getCanNextPage?.() ?? false);
 
     return (
         <form
@@ -793,14 +837,21 @@ export function DTable<TData extends RowData = any>({
         () => ({ filterFn: dtableFilter, ...options?.defaultColumn }),
         [options?.defaultColumn],
     );
-    for (const [name, size] of [["pageSize", pageSize], ["defaultPageSize", defaultPageSize]] as const) {
+    for (const [name, size] of [
+        ["pageSize", pageSize],
+        ["defaultPageSize", defaultPageSize],
+    ] as const) {
         if (size !== undefined && size !== Infinity && (!Number.isInteger(size) || size < 1)) {
             throw new RangeError(`${name} must be a positive integer or Infinity.`);
         }
     }
     const initialPagination: PaginationState = {
         pageIndex: defaultPagination?.pageIndex ?? options?.initialState?.pagination?.pageIndex ?? 0,
-        pageSize: defaultPageSize ?? defaultPagination?.pageSize ?? options?.initialState?.pagination?.pageSize ?? 10,
+        pageSize:
+            defaultPageSize ??
+            defaultPagination?.pageSize ??
+            options?.initialState?.pagination?.pageSize ??
+            10,
     };
     const [localPagination, setLocalPagination] = useState(initialPagination);
     const externalPagination = pagination ?? options?.state?.pagination;
@@ -811,8 +862,11 @@ export function DTable<TData extends RowData = any>({
         ...(pageSize !== undefined && { pageSize }),
     };
     const paginationEnabled =
-        pageSize !== undefined || defaultPageSize !== undefined || defaultPagination !== undefined ||
-        externalPagination !== undefined || paginationAtom !== undefined ||
+        pageSize !== undefined ||
+        defaultPageSize !== undefined ||
+        defaultPagination !== undefined ||
+        externalPagination !== undefined ||
+        paginationAtom !== undefined ||
         options?.initialState?.pagination !== undefined;
     const paginationChange = onPaginationChange ?? options?.onPaginationChange;
 
@@ -843,15 +897,31 @@ export function DTable<TData extends RowData = any>({
         if (next.pageSize !== effectivePagination.pageSize) onPageSizeChange?.(next.pageSize);
     };
 
+    const dataColumns = options?.columns ?? columns;
+    const tableColumns = useMemo(
+        () => selectable ? [createSelectionColumn<TData>(), ...dataColumns] : dataColumns,
+        [dataColumns, selectable],
+    );
+    const initialPinning = options?.initialState?.columnPinning;
+    const pinSelection = selectable && options?.enableColumnPinning !== false &&
+        !initialPinning?.start?.includes(selectionColumnId) &&
+        !initialPinning?.end?.includes(selectionColumnId);
+
     const table = useTable<DTableFeatures, TData>(
         {
             features: features ?? dtableFeatures,
-            columns,
             data: dataList,
             ...options,
+            columns: tableColumns,
             defaultColumn,
             initialState: {
                 ...options?.initialState,
+                ...(pinSelection && {
+                    columnPinning: {
+                        start: [selectionColumnId, ...(initialPinning?.start ?? [])],
+                        end: initialPinning?.end ?? [],
+                    },
+                }),
                 pagination: initialPagination,
                 ...(defaultColumnFilters !== undefined && { columnFilters: defaultColumnFilters }),
                 ...(defaultSorting !== undefined && { sorting: defaultSorting }),
@@ -892,7 +962,7 @@ export function DTable<TData extends RowData = any>({
 
     const rowModel = paginationEnabled ? table.getRowModel() : table.getPrePaginatedRowModel();
     const manualPagination = (table.options as { manualPagination?: boolean }).manualPagination;
-    const emptyColSpan = Math.max(1, table.getVisibleLeafColumns().length + Number(selectable));
+    const emptyColSpan = Math.max(1, table.getVisibleLeafColumns().length);
 
     return (
         <div className={cn("space-y-3", className)} {...props}>
@@ -904,7 +974,7 @@ export function DTable<TData extends RowData = any>({
             )}
             <div className="overflow-auto rounded border">
                 <Table>
-                    <DTableHeader table={table} sortDisabled={sortDisabled} selectable={selectable} />
+                    <DTableHeader table={table} sortDisabled={sortDisabled} />
                     <TableBody>
                         {error ? (
                             <TableRow>
@@ -913,18 +983,11 @@ export function DTable<TData extends RowData = any>({
                         ) : rowModel.rows.length ? (
                             rowModel.rows.map((row) => (
                                 <TableRow key={row.id}>
-                                    {selectable && (
-                                        <TableCell className="w-10">
-                                            <Checkbox
-                                                aria-label={`Select row ${row.index + 1}`}
-                                                checked={row.getIsSelected?.() ?? false}
-                                                disabled={row.getCanSelect?.() === false}
-                                                onCheckedChange={(checked) => row.toggleSelected?.(checked === true)}
-                                            />
-                                        </TableCell>
-                                    )}
                                     {row.getVisibleCells().map((cell) => (
-                                        <TableCell key={cell.id} style={{ width: cell.column.getSize() }}>
+                                        <TableCell
+                                            key={cell.id}
+                                            {...columnCellProps(cell.column, cell.column.getSize())}
+                                        >
                                             <table.FlexRender cell={cell} />
                                         </TableCell>
                                     ))}

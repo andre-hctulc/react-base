@@ -999,6 +999,7 @@
         "native-select",
         "button",
         "checkbox",
+        "dropdown-menu",
         "popover",
         "input"
       ],
